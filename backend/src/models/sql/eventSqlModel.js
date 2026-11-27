@@ -383,6 +383,14 @@ export const updateEventSql = async (id, eventData) => {
         throw Object.assign(new Error('Event title is required (up to 255 characters).'), { statusCode: 400 });
     }
 
+    const tournamentId = (eventData.tournament_id || eventData.tournamentId) ? Number(eventData.tournament_id || eventData.tournamentId) : current.tournament_id;
+    const sportId = (eventData.sport_id || eventData.sportId) ? Number(eventData.sport_id || eventData.sportId) : current.sport_id;
+
+    if (sportId && sportId !== current.sport_id) {
+        const [[sport]] = await pool.execute('SELECT sport_id FROM sports WHERE sport_id = ? LIMIT 1', [sportId]);
+        if (!sport) throw Object.assign(new Error('Sport not found in catalog.'), { statusCode: 404 });
+    }
+
     const genderCategory = eventData.gender_category || eventData.genderCategory || eventData.category || current.gender_category || current.category || 'Open';
     const eventCategory = eventData.event_category || eventData.eventCategory || current.event_category || 'Inter-Department';
     const participationType = eventData.participation_type || eventData.participationType || current.participation_type || 'Team';
@@ -414,13 +422,15 @@ export const updateEventSql = async (id, eventData) => {
 
     const sql = `
         UPDATE events
-        SET name = ?, category = ?, gender_category = ?, event_category = ?, participation_type = ?,
+        SET tournament_id = ?, sport_id = ?, name = ?, category = ?, gender_category = ?, event_category = ?, participation_type = ?,
             competition_format = ?, format_stage = ?, fixture_requirement = ?,
             registration_status = ?, event_status = ?, min_players = ?, max_players = ?, max_teams = ?,
             duration_minutes = ?, start_time = ?, end_time = ?, reg_deadline = ?, venue = ?, rules = ?
         WHERE event_id = ?
     `;
     const [result] = await pool.execute(sql, [
+        tournamentId,
+        sportId,
         name,
         genderCategory,
         genderCategory,
@@ -442,7 +452,14 @@ export const updateEventSql = async (id, eventData) => {
         rules,
         id
     ]);
-    return result.affectedRows > 0;
+
+    // Sync sport_id and tournament_id to dependent matches & teams if changed
+    if (sportId !== current.sport_id || tournamentId !== current.tournament_id) {
+        await pool.execute('UPDATE matches SET sport_id = ?, tournament_id = ? WHERE event_id = ?', [sportId, tournamentId, id]);
+        await pool.execute('UPDATE teams SET sport_id = ?, tournament_id = ? WHERE event_id = ?', [sportId, tournamentId, id]);
+    }
+
+    return true;
 };
 
 export const deleteEventSql = async (id) => {
@@ -575,9 +592,9 @@ export const getTournamentScheduleSql = async (tournamentId) => {
             db.code AS team_b_dept,
             'Match' AS schedule_type
         FROM matches m
-        JOIN sports s ON s.sport_id = m.sport_id
         LEFT JOIN events e ON e.event_id = m.event_id
-        LEFT JOIN venues v ON v.id = m.venue_id
+        LEFT JOIN sports s ON s.sport_id = COALESCE(m.sport_id, e.sport_id)
+        LEFT JOIN venues v ON v.venue_id = m.venue_id
         LEFT JOIN teams ta ON ta.team_id = m.team_a_id
         LEFT JOIN teams tb ON tb.team_id = m.team_b_id
         LEFT JOIN teams tw ON tw.team_id = m.winner_team_id

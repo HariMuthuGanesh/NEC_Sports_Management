@@ -36,6 +36,7 @@ export default function MatchesManager() {
   const [isBracketModalOpen, setIsBracketModalOpen] = useState(false);
   const [bracketSportId, setBracketSportId] = useState("");
   const [bracketTournamentId, setBracketTournamentId] = useState("");
+  const [bracketEventId, setBracketEventId] = useState("");
   const [bracketVenueId, setBracketVenueId] = useState("");
   const [bracketDate, setBracketDate] = useState(new Date().toISOString().split("T")[0]);
   const [bracketStartTime, setBracketStartTime] = useState("09:00");
@@ -138,7 +139,8 @@ export default function MatchesManager() {
   const bracketEligibleTeams = teams.filter(t => 
     String(t.sportId ?? t.sport_id) === String(bracketSportId) && 
     t.status === "Approved" &&
-    (!bracketTournamentId || !t.tournament_id || String(t.tournament_id) === String(bracketTournamentId))
+    (!bracketTournamentId || !t.tournament_id || String(t.tournament_id) === String(bracketTournamentId)) &&
+    (!bracketEventId || !t.event_id || String(t.event_id) === String(bracketEventId))
   );
 
   const handleGenerateBracket = async (e) => {
@@ -158,6 +160,7 @@ export default function MatchesManager() {
       const res = await matchesApi.generateBracket({
         tournament_id: Number(bracketTournamentId),
         sport_id: Number(bracketSportId),
+        event_id: bracketEventId ? Number(bracketEventId) : undefined,
         venue_id: Number(bracketVenueId),
         date: bracketDate,
         start_time: bracketStartTime,
@@ -1552,7 +1555,10 @@ export default function MatchesManager() {
             <label style={{ display: "block", fontSize: "0.85rem", fontWeight: 600, marginBottom: "4px" }}>Tournament *</label>
             <select
               value={bracketTournamentId}
-              onChange={(e) => setBracketTournamentId(e.target.value)}
+              onChange={(e) => {
+                setBracketTournamentId(e.target.value);
+                setBracketEventId("");
+              }}
               className="nec-form-input"
               style={{ width: "100%", padding: "8px 10px", borderRadius: "6px" }}
               required
@@ -1563,6 +1569,37 @@ export default function MatchesManager() {
                   {t.title || t.name} ({formatScope(t.scope)})
                 </option>
               ))}
+            </select>
+          </div>
+
+          {/* Tournament Specific Event (Optional) */}
+          <div>
+            <label style={{ display: "block", fontSize: "0.85rem", fontWeight: 600, marginBottom: "4px" }}>
+              Event (Optional - link fixtures to specific event)
+            </label>
+            <select
+              value={bracketEventId}
+              onChange={(e) => {
+                const evId = e.target.value;
+                setBracketEventId(evId);
+                if (evId) {
+                  const ev = events.find(x => String(x.event_id || x.id) === String(evId));
+                  if (ev && (ev.sport_id || ev.sportId)) {
+                    setBracketSportId(String(ev.sport_id || ev.sportId));
+                  }
+                }
+              }}
+              className="nec-form-input"
+              style={{ width: "100%", padding: "8px 10px", borderRadius: "6px" }}
+            >
+              <option value="">-- All Events / Entire Tournament --</option>
+              {events
+                .filter(ev => !bracketTournamentId || String(ev.tournament_id || ev.tournamentId) === String(bracketTournamentId))
+                .map(ev => (
+                  <option key={ev.event_id || ev.id} value={String(ev.event_id || ev.id)}>
+                    {ev.name || ev.title} ({ev.gender_category || ev.category || "Open"})
+                  </option>
+                ))}
             </select>
           </div>
 

@@ -66,7 +66,8 @@ const getInitialTournamentForm = () => {
 
 export default function TournamentsManager() {
   const { t } = useAuth();
-  const toast = useToast();
+  const toastContext = useToast();
+  const toast = toastContext?.toast || toastContext;
 
   // Tournament Listing States
   const [tournaments, setTournaments] = useState([]);
