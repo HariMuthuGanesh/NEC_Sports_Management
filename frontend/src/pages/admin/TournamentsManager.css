@@ -177,6 +177,7 @@
 
 .nec-workspace-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   border-bottom: 2px solid var(--nec-border);
   margin-bottom: 20px;
@@ -474,5 +475,74 @@
 
 .nec-tournaments-reset-link:hover {
   text-decoration: underline;
+}
+
+/* ── Workspace KPI, Panel & Event Cards ────────────────────────────── */
+.nec-workspace-kpi-card,
+.nec-workspace-panel-card {
+  background: var(--nec-surface, #ffffff);
+  border: 1px solid var(--nec-border, #e2e8f0);
+  border-radius: var(--nec-radius-lg, 12px);
+  padding: 18px 20px;
+  box-shadow: var(--nec-shadow-sm, 0 1px 3px rgba(0, 0, 0, 0.05));
+}
+
+[data-theme="dark"] .nec-workspace-kpi-card,
+[data-theme="dark"] .nec-workspace-panel-card {
+  background: var(--nec-solid-card, #111827);
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+.nec-workspace-events-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 18px;
+}
+
+@media (max-width: 480px) {
+  .nec-workspace-events-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.nec-workspace-event-card {
+  background: var(--nec-surface, #ffffff);
+  border: 1px solid var(--nec-border, #e2e8f0);
+  border-radius: var(--nec-radius-xl, 12px);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+  box-shadow: var(--nec-shadow-sm, 0 1px 3px rgba(0, 0, 0, 0.05));
+  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.nec-workspace-event-card:hover {
+  box-shadow: var(--nec-shadow-md, 0 6px 16px rgba(0, 0, 0, 0.08));
+  border-color: var(--nec-blue, #0274be);
+}
+
+[data-theme="dark"] .nec-workspace-event-card {
+  background: var(--nec-solid-card, #111827);
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+.nec-workspace-event-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.nec-workspace-event-actions-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.nec-workspace-event-actions-row > .nec-btn:not(.nec-btn-icon-only) {
+  flex: 1 1 0;
+  min-width: 0;
 }
 

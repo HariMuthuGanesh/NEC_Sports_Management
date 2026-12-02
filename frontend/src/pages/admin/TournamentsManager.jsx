@@ -817,7 +817,7 @@ export default function TournamentsManager() {
           <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
             {/* KPI Cards Row */}
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: "16px" }}>
-              <div style={{ background: "var(--nec-surface, #fff)", padding: "18px", borderRadius: "10px", border: "1px solid var(--nec-border, #e2e8f0)", boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+              <div className="nec-workspace-kpi-card">
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                   <span style={{ fontSize: "0.8rem", color: "var(--nec-text-muted)", fontWeight: 600 }}>Active Events</span>
                   <Layers size={20} color="var(--nec-blue, #0274be)" />
@@ -830,7 +830,7 @@ export default function TournamentsManager() {
                 </div>
               </div>
 
-              <div style={{ background: "var(--nec-surface, #fff)", padding: "18px", borderRadius: "10px", border: "1px solid var(--nec-border, #e2e8f0)", boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+              <div className="nec-workspace-kpi-card">
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                   <span style={{ fontSize: "0.8rem", color: "var(--nec-text-muted)", fontWeight: 600 }}>Total Registrations</span>
                   <Users size={20} color="#10b981" />
@@ -843,7 +843,7 @@ export default function TournamentsManager() {
                 </div>
               </div>
 
-              <div style={{ background: "var(--nec-surface, #fff)", padding: "18px", borderRadius: "10px", border: "1px solid var(--nec-border, #e2e8f0)", boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+              <div className="nec-workspace-kpi-card">
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                   <span style={{ fontSize: "0.8rem", color: "var(--nec-text-muted)", fontWeight: 600 }}>Total Fixtures & Heats</span>
                   <Calendar size={20} color="#8b5cf6" />
@@ -856,7 +856,7 @@ export default function TournamentsManager() {
                 </div>
               </div>
 
-              <div style={{ background: "var(--nec-surface, #fff)", padding: "18px", borderRadius: "10px", border: "1px solid var(--nec-border, #e2e8f0)", boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+              <div className="nec-workspace-kpi-card">
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                   <span style={{ fontSize: "0.8rem", color: "var(--nec-text-muted)", fontWeight: 600 }}>Tournament Progress</span>
                   <Award size={20} color="#f59e0b" />
@@ -865,15 +865,15 @@ export default function TournamentsManager() {
                   {progressPercent}%
                 </div>
                 {/* Mini progress bar */}
-                <div style={{ width: "100%", height: "6px", background: "#e2e8f0", borderRadius: "3px", marginTop: "8px", overflow: "hidden" }}>
+                <div style={{ width: "100%", height: "6px", background: "var(--nec-border, #e2e8f0)", borderRadius: "3px", marginTop: "8px", overflow: "hidden" }}>
                   <div style={{ width: `${progressPercent}%`, height: "100%", background: "var(--nec-blue, #0274be)", transition: "width 0.3s ease" }} />
                 </div>
               </div>
             </div>
 
             {/* Description & Rules Panels */}
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "20px" }}>
-              <div style={{ background: "var(--nec-surface, #fff)", padding: "20px", borderRadius: "10px", border: "1px solid var(--nec-border, #e2e8f0)" }}>
+            <div className="nec-grid-2" style={{ gap: "20px" }}>
+              <div className="nec-workspace-panel-card">
                 <h4 style={{ margin: "0 0 10px 0", fontSize: "1rem", color: "var(--nec-text-main)", display: "flex", alignItems: "center", gap: "8px" }}>
                   <FileText size={18} color="var(--nec-blue)" />
                   Description & Context
@@ -883,7 +883,7 @@ export default function TournamentsManager() {
                 </p>
               </div>
 
-              <div style={{ background: "var(--nec-surface, #fff)", padding: "20px", borderRadius: "10px", border: "1px solid var(--nec-border, #e2e8f0)" }}>
+              <div className="nec-workspace-panel-card">
                 <h4 style={{ margin: "0 0 10px 0", fontSize: "1rem", color: "var(--nec-text-main)", display: "flex", alignItems: "center", gap: "8px" }}>
                   <Shield size={18} color="var(--nec-blue)" />
                   Tournament Rules & Eligibility
@@ -914,7 +914,7 @@ export default function TournamentsManager() {
             </div>
 
             {workspaceEvents.length === 0 ? (
-              <div style={{ padding: "40px", textAlign: "center", background: "var(--nec-surface, #fff)", borderRadius: "10px", border: "1px solid var(--nec-border)" }}>
+              <div className="nec-workspace-panel-card" style={{ padding: "40px", textAlign: "center" }}>
                 <Layers size={36} color="var(--nec-text-muted)" style={{ margin: "0 auto 12px auto" }} />
                 <h4 style={{ margin: "0 0 6px 0" }}>No events linked to this tournament yet</h4>
                 <p style={{ margin: "0 0 16px 0", fontSize: "0.875rem", color: "var(--nec-text-muted)" }}>
@@ -927,7 +927,7 @@ export default function TournamentsManager() {
                 </div>
               </div>
             ) : (
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))", gap: "16px" }}>
+              <div className="nec-workspace-events-grid">
                 {workspaceEvents.map(ev => {
                   const evId = ev.event_id || ev.id;
                   const isTeam = ev.participation_type === "Team" || ev.sport_type === "Team";
@@ -935,20 +935,7 @@ export default function TournamentsManager() {
                   const regMax = ev.max_teams || 32;
 
                   return (
-                    <div 
-                      key={evId} 
-                      style={{ 
-                        background: "var(--nec-surface, #fff)", 
-                        border: "1px solid var(--nec-border, #e2e8f0)", 
-                        borderRadius: "10px", 
-                        padding: "18px", 
-                        display: "flex", 
-                        flexDirection: "column", 
-                        justifyContent: "space-between", 
-                        gap: "12px",
-                        boxShadow: "0 1px 3px rgba(0,0,0,0.05)"
-                      }}
-                    >
+                    <div key={evId} className="nec-workspace-event-card">
                       <div>
                         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", marginBottom: "8px" }}>
                           <Badge status={ev.gender_category === "Women" ? "warning" : ev.gender_category === "Mixed" ? "live" : "info"}>
@@ -983,51 +970,55 @@ export default function TournamentsManager() {
                         )}
                       </div>
 
-                      <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", marginTop: "4px" }}>
-                        <Button 
-                          variant="primary" 
-                          size="sm" 
-                          icon={Activity} 
-                          style={{ flex: "1 1 auto" }}
-                          onClick={() => setActiveEventForWorkspace(ev)}
-                          title="Manage fixtures and competitions for this event"
-                        >
-                          Fixtures
-                        </Button>
-                        <Button 
-                          variant="ghost" 
-                          size="sm" 
-                          icon={Users}
-                          onClick={() => openViewRegistrations(ev)}
-                          title="View registered squads or individual participants"
-                        >
-                          Entries
-                        </Button>
-                        <Button 
-                          variant="outline" 
-                          size="sm" 
-                          icon={Edit}
-                          onClick={() => openEditEventModal(ev)}
-                          title="Edit Event Details"
-                        >
-                          Edit
-                        </Button>
-                        <Button 
-                          variant="outline" 
-                          size="sm" 
-                          onClick={() => handleToggleEventRegistration(ev)}
-                          title="Toggle registration status"
-                        >
-                          {ev.registration_status === "Open" ? "Close Reg" : "Open Reg"}
-                        </Button>
-                        <Button 
-                          variant="danger" 
-                          size="sm" 
-                          icon={Trash2} 
-                          aria-label="Delete event"
-                          onClick={() => handleDeleteEvent(ev)} 
-                          title="Delete Event"
-                        />
+                      <div className="nec-workspace-event-actions">
+                        <div className="nec-workspace-event-actions-row">
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            icon={Activity}
+                            onClick={() => setActiveEventForWorkspace(ev)}
+                            title="Manage fixtures and competitions for this event"
+                          >
+                            Fixtures
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            icon={Users}
+                            onClick={() => openViewRegistrations(ev)}
+                            title="View registered squads or individual participants"
+                          >
+                            Entries
+                          </Button>
+                        </div>
+                        <div className="nec-workspace-event-actions-row">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            icon={Edit}
+                            onClick={() => openEditEventModal(ev)}
+                            title="Edit Event Details"
+                          >
+                            Edit
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            icon={ev.registration_status === "Open" ? X : Check}
+                            onClick={() => handleToggleEventRegistration(ev)}
+                            title="Toggle registration status"
+                          >
+                            {ev.registration_status === "Open" ? "Close Reg" : "Open Reg"}
+                          </Button>
+                          <Button
+                            variant="danger"
+                            size="sm"
+                            icon={Trash2}
+                            aria-label="Delete event"
+                            onClick={() => handleDeleteEvent(ev)}
+                            title="Delete Event"
+                          />
+                        </div>
                       </div>
                     </div>
                   );
@@ -1174,7 +1165,7 @@ export default function TournamentsManager() {
         >
           <form onSubmit={handleSaveEvent} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
             {modalError && (
-              <div style={{ padding: "10px 14px", background: "#fef2f2", color: "#991b1b", border: "1px solid #fecaca", borderRadius: "6px", fontSize: "0.85rem", display: "flex", alignItems: "center", gap: "8px" }}>
+              <div className="nec-alert-error">
                 <AlertCircle size={16} />
                 <span>{modalError}</span>
               </div>
@@ -1187,8 +1178,7 @@ export default function TournamentsManager() {
               <input
                 type="text"
                 required
-                className="nec-table-search-input"
-                style={{ width: "100%", margin: 0 }}
+                className="nec-form-input"
                 placeholder="e.g. Men's 100m Sprint, Basketball 5v5, Badminton Singles"
                 value={eventForm.name}
                 onChange={(e) => setEventForm(prev => ({ ...prev, name: e.target.value }))}
@@ -1196,15 +1186,14 @@ export default function TournamentsManager() {
               />
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+            <div className="nec-grid-2">
               <div>
                 <label style={{ display: "block", fontSize: "0.85rem", fontWeight: 600, marginBottom: "4px" }}>
                   Sport <span style={{ color: "#dc2626" }}>*</span>
                 </label>
                 <select
                   required
-                  className="nec-table-search-input"
-                  style={{ width: "100%", margin: 0 }}
+                  className="nec-form-select"
                   value={eventForm.sportId}
                   onChange={(e) => handleEventSportChange(e.target.value)}
                 >
@@ -1220,8 +1209,7 @@ export default function TournamentsManager() {
                   Gender Category <span style={{ color: "#dc2626" }}>*</span>
                 </label>
                 <select
-                  className="nec-table-search-input"
-                  style={{ width: "100%", margin: 0 }}
+                  className="nec-form-select"
                   value={eventForm.genderCategory}
                   onChange={(e) => setEventForm(prev => ({ ...prev, genderCategory: e.target.value }))}
                 >
@@ -1233,14 +1221,13 @@ export default function TournamentsManager() {
               </div>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+            <div className="nec-grid-2">
               <div>
                 <label style={{ display: "block", fontSize: "0.85rem", fontWeight: 600, marginBottom: "4px" }}>
                   Participation Type <span style={{ color: "#dc2626" }}>*</span>
                 </label>
                 <select
-                  className="nec-table-search-input"
-                  style={{ width: "100%", margin: 0 }}
+                  className="nec-form-select"
                   value={eventForm.participationType}
                   onChange={(e) => setEventForm(prev => ({ ...prev, participationType: e.target.value }))}
                 >
@@ -1254,8 +1241,7 @@ export default function TournamentsManager() {
                   Registration Status
                 </label>
                 <select
-                  className="nec-table-search-input"
-                  style={{ width: "100%", margin: 0 }}
+                  className="nec-form-select"
                   value={eventForm.registrationStatus}
                   onChange={(e) => setEventForm(prev => ({ ...prev, registrationStatus: e.target.value }))}
                 >
@@ -1266,7 +1252,7 @@ export default function TournamentsManager() {
               </div>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "12px" }}>
+            <div className="nec-grid-3">
               <div>
                 <label style={{ display: "block", fontSize: "0.85rem", fontWeight: 600, marginBottom: "4px" }}>
                   Min Athletes/Entry
@@ -1275,8 +1261,7 @@ export default function TournamentsManager() {
                   type="number"
                   min="1"
                   required
-                  className="nec-table-search-input"
-                  style={{ width: "100%", margin: 0 }}
+                  className="nec-form-input"
                   value={eventForm.minPlayers}
                   onChange={(e) => setEventForm(prev => ({ ...prev, minPlayers: e.target.value }))}
                 />
@@ -1290,8 +1275,7 @@ export default function TournamentsManager() {
                   type="number"
                   min={eventForm.minPlayers || 1}
                   required
-                  className="nec-table-search-input"
-                  style={{ width: "100%", margin: 0 }}
+                  className="nec-form-input"
                   value={eventForm.maxPlayers}
                   onChange={(e) => setEventForm(prev => ({ ...prev, maxPlayers: e.target.value }))}
                 />
@@ -1304,23 +1288,21 @@ export default function TournamentsManager() {
                 <input
                   type="number"
                   min="2"
-                  className="nec-table-search-input"
-                  style={{ width: "100%", margin: 0 }}
+                  className="nec-form-input"
                   value={eventForm.maxTeams}
                   onChange={(e) => setEventForm(prev => ({ ...prev, maxTeams: e.target.value }))}
                 />
               </div>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+            <div className="nec-grid-2">
               <div>
                 <label style={{ display: "block", fontSize: "0.85rem", fontWeight: 600, marginBottom: "4px" }}>
                   Registration Deadline
                 </label>
                 <input
                   type="date"
-                  className="nec-table-search-input"
-                  style={{ width: "100%", margin: 0 }}
+                  className="nec-form-input"
                   value={eventForm.regDeadline}
                   onChange={(e) => setEventForm(prev => ({ ...prev, regDeadline: e.target.value }))}
                 />
@@ -1332,8 +1314,7 @@ export default function TournamentsManager() {
                 </label>
                 <input
                   type="text"
-                  className="nec-table-search-input"
-                  style={{ width: "100%", margin: 0 }}
+                  className="nec-form-input"
                   placeholder="e.g. Ground A, Indoor Stadium"
                   value={eventForm.venue}
                   onChange={(e) => setEventForm(prev => ({ ...prev, venue: e.target.value }))}
@@ -1361,7 +1342,7 @@ export default function TournamentsManager() {
         >
           <form onSubmit={handleLinkExistingEvent} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
             {modalError && (
-              <div style={{ padding: "10px 14px", background: "#fef2f2", color: "#991b1b", border: "1px solid #fecaca", borderRadius: "6px", fontSize: "0.85rem", display: "flex", alignItems: "center", gap: "8px" }}>
+              <div className="nec-alert-error">
                 <AlertCircle size={16} />
                 <span>{modalError}</span>
               </div>
@@ -1378,8 +1359,7 @@ export default function TournamentsManager() {
               ) : (
                 <select
                   required
-                  className="nec-table-search-input"
-                  style={{ width: "100%", margin: 0 }}
+                  className="nec-form-select"
                   value={selectedLinkEventId}
                   onChange={(e) => setSelectedLinkEventId(e.target.value)}
                 >
