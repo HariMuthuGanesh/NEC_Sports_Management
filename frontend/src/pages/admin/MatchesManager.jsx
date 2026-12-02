@@ -1331,7 +1331,10 @@ export default function MatchesManager() {
             <SearchableSelect
               options={tournaments}
               value={tournamentId}
-              onChange={(e) => setTournamentId(e.target.value)}
+              onChange={(e) => {
+                setTournamentId(e.target.value);
+                setModalEventId("");
+              }}
               getValue={(t) => String(t.id || t.tournament_id)}
               getLabel={(t) => t.title || t.name || ""}
               getSearchText={(t) => `${t.title || t.name || ""} ${t.event_category || t.category || ""}`}

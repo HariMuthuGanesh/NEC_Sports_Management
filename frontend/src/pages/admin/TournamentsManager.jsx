@@ -97,6 +97,10 @@ export default function TournamentsManager() {
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isAddEventModalOpen, setIsAddEventModalOpen] = useState(false);
+  const [isLinkEventModalOpen, setIsLinkEventModalOpen] = useState(false);
+  const [availableEventsToLink, setAvailableEventsToLink] = useState([]);
+  const [selectedLinkEventId, setSelectedLinkEventId] = useState("");
+  const [linkEventsLoading, setLinkEventsLoading] = useState(false);
   const [editingTournament, setEditingTournament] = useState(null);
   const [editingEvent, setEditingEvent] = useState(null);
   const [viewRegistrationsEvent, setViewRegistrationsEvent] = useState(null);
@@ -344,6 +348,52 @@ export default function TournamentsManager() {
       loadTournaments();
     } catch (err) {
       toast.error(err.message || "Failed to update status.");
+    }
+  };
+
+  // Open Link Existing Event Modal inside Tournament Workspace
+  const openLinkEventModal = async () => {
+    setModalError("");
+    setSelectedLinkEventId("");
+    setIsLinkEventModalOpen(true);
+    setLinkEventsLoading(true);
+    try {
+      const allEventsRes = await eventsApi.getEvents();
+      const allEvents = Array.isArray(allEventsRes) ? allEventsRes : (allEventsRes?.items || []);
+      const tourId = String(selectedTournament?.tournament_id || selectedTournament?.id || "");
+      const linkable = allEvents.filter(ev => String(ev.tournament_id || ev.tournamentId || "") !== tourId);
+      setAvailableEventsToLink(linkable);
+    } catch (err) {
+      setModalError(err.message || "Failed to load existing events.");
+      setAvailableEventsToLink([]);
+    } finally {
+      setLinkEventsLoading(false);
+    }
+  };
+
+  // Handle Linking an Existing Event to Current Tournament
+  const handleLinkExistingEvent = async (e) => {
+    e.preventDefault();
+    setModalError("");
+    if (!selectedLinkEventId) {
+      setModalError("Please select an event to link.");
+      return;
+    }
+    setModalSubmitting(true);
+    try {
+      const tourId = Number(selectedTournament.tournament_id || selectedTournament.id);
+      await eventsApi.updateEvent(Number(selectedLinkEventId), {
+        tournament_id: tourId,
+        tournamentId: tourId
+      });
+      toast.success("Event linked to tournament successfully.");
+      setIsLinkEventModalOpen(false);
+      setSelectedLinkEventId("");
+      loadWorkspaceData(tourId);
+    } catch (err) {
+      setModalError(err.message || "Failed to link event to tournament.");
+    } finally {
+      setModalSubmitting(false);
     }
   };
 
@@ -853,21 +903,28 @@ export default function TournamentsManager() {
               <h3 style={{ margin: 0, fontSize: "1.15rem" }}>
                 Events in {selectedTournament.title || selectedTournament.name}
               </h3>
-              <Button variant="primary" icon={Plus} onClick={openAddEventModal}>
-                Add Event to Tournament
-              </Button>
+              <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                <Button variant="primary" icon={Layers} onClick={openLinkEventModal}>
+                  Link Existing Event
+                </Button>
+                <Button variant="outline" icon={Plus} onClick={openAddEventModal}>
+                  New Event
+                </Button>
+              </div>
             </div>
 
             {workspaceEvents.length === 0 ? (
               <div style={{ padding: "40px", textAlign: "center", background: "var(--nec-surface, #fff)", borderRadius: "10px", border: "1px solid var(--nec-border)" }}>
                 <Layers size={36} color="var(--nec-text-muted)" style={{ margin: "0 auto 12px auto" }} />
-                <h4 style={{ margin: "0 0 6px 0" }}>No events created yet</h4>
+                <h4 style={{ margin: "0 0 6px 0" }}>No events linked to this tournament yet</h4>
                 <p style={{ margin: "0 0 16px 0", fontSize: "0.875rem", color: "var(--nec-text-muted)" }}>
-                  Start by adding sports events (e.g. 100m Sprint, Basketball 5v5, Football) to this tournament.
+                  Link an existing event from the Events catalog or create a new event for this tournament.
                 </p>
-                <Button variant="primary" icon={Plus} onClick={openAddEventModal}>
-                  Create First Event
-                </Button>
+                <div style={{ display: "flex", justifyContent: "center", gap: "10px", flexWrap: "wrap" }}>
+                  <Button variant="primary" icon={Layers} onClick={openLinkEventModal}>
+                    Link Existing Event
+                  </Button>
+                </div>
               </div>
             ) : (
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))", gap: "16px" }}>
@@ -1290,6 +1347,63 @@ export default function TournamentsManager() {
               </Button>
               <Button type="submit" variant="primary" loading={modalSubmitting}>
                 {editingEvent ? "Save Changes" : "Create Event"}
+              </Button>
+            </div>
+          </form>
+        </Modal>
+
+        {/* ── LINK EXISTING EVENT MODAL (Inside Workspace) ── */}
+        <Modal
+          isOpen={isLinkEventModalOpen}
+          onClose={() => { setIsLinkEventModalOpen(false); setSelectedLinkEventId(""); setModalError(""); }}
+          title={`Link Existing Event to: ${selectedTournament.title || selectedTournament.name}`}
+          size="md"
+        >
+          <form onSubmit={handleLinkExistingEvent} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+            {modalError && (
+              <div style={{ padding: "10px 14px", background: "#fef2f2", color: "#991b1b", border: "1px solid #fecaca", borderRadius: "6px", fontSize: "0.85rem", display: "flex", alignItems: "center", gap: "8px" }}>
+                <AlertCircle size={16} />
+                <span>{modalError}</span>
+              </div>
+            )}
+
+            <div>
+              <label style={{ display: "block", fontSize: "0.85rem", fontWeight: 600, marginBottom: "4px" }}>
+                Select Existing Event <span style={{ color: "#dc2626" }}>*</span>
+              </label>
+              {linkEventsLoading ? (
+                <div style={{ fontSize: "0.85rem", color: "var(--nec-text-muted)", padding: "8px 0" }}>
+                  Loading available events...
+                </div>
+              ) : (
+                <select
+                  required
+                  className="nec-table-search-input"
+                  style={{ width: "100%", margin: 0 }}
+                  value={selectedLinkEventId}
+                  onChange={(e) => setSelectedLinkEventId(e.target.value)}
+                >
+                  <option value="">-- Select an Event --</option>
+                  {availableEventsToLink.map(ev => (
+                    <option key={ev.event_id || ev.id} value={String(ev.event_id || ev.id)}>
+                      {ev.name || ev.title} ({ev.sport_name || "Sport"} • {ev.gender_category || ev.category || "Open"}{ev.tournament_name ? ` — currently in ${ev.tournament_name}` : ""})
+                    </option>
+                  ))}
+                </select>
+              )}
+              {!linkEventsLoading && availableEventsToLink.length === 0 && (
+                <p style={{ margin: "6px 0 0 0", fontSize: "0.8rem", color: "var(--nec-text-muted)" }}>
+                  No other events available to link. You can create one from the Events page or using the New Event button.
+                </p>
+              )}
+            </div>
+
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px", marginTop: "10px" }}>
+              <Button type="button" variant="outline" onClick={() => { setIsLinkEventModalOpen(false); setSelectedLinkEventId(""); }}>
+                Cancel
+              </Button>
+              <Button type="submit" variant="primary" loading={modalSubmitting} disabled={linkEventsLoading || !selectedLinkEventId}>
+                Link Event
               </Button>
             </div>
           </form>
