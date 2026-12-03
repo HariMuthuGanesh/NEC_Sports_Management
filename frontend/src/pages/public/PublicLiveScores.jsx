@@ -310,12 +310,13 @@ export default function PublicLiveScores() {
           {displayedMatches.map(m => {
             const isLive = m.status === "Ongoing";
             const isCompleted = m.status === "Completed";
+            const isCompetition = m.schedule_type === "Competition";
             const isInter = (m.scope || m.tournament_scope) === "Inter-Collegiate";
             const winnerText = isCompleted ? resolveWinnerDisplay(m) : null;
 
             return (
               <Card
-                key={m.match_id || m.id}
+                key={m.unified_id || `${m.schedule_type || "Match"}-${m.match_id || m.id}`}
                 className={`nec-score-card ${isLive ? "live" : isCompleted ? "completed" : ""}`}
                 style={{
                   borderRadius: "14px",
@@ -395,53 +396,83 @@ export default function PublicLiveScores() {
                     )}
                   </div>
 
-                  {/* Teams & Scores Row */}
-                  <div style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    background: "var(--nec-surface-raised)",
-                    padding: "14px 16px",
-                    borderRadius: "10px",
-                    margin: "8px 0"
-                  }}>
-                    {/* Team A */}
-                    <div style={{ flex: 1 }}>
-                      <div style={{ fontWeight: 800, fontSize: "1.05rem", color: "var(--nec-text-main)", lineHeight: 1.2 }}>
-                        {m.team_a_name || m.teamA}
-                      </div>
-                      <div style={{ fontSize: "0.75rem", color: "var(--nec-text-muted)", marginTop: "2px" }}>
-                        {m.dept_a_code || m.deptA || m.team_a_institution}
-                      </div>
-                    </div>
-
-                    {/* Center Score Badge */}
-                    <div style={{ textAlign: "center", padding: "0 16px" }}>
-                      <div style={{
-                        fontSize: "1.5rem",
-                        fontWeight: 800,
-                        color: isLive ? "#ef4444" : "var(--nec-text-main)",
-                        letterSpacing: "1px"
-                      }}>
-                        {m.score_a ?? m.scoreA ?? 0} - {m.score_b ?? m.scoreB ?? 0}
-                      </div>
-                      {(m.detail_score || m.detailScore) && (
-                        <div style={{ fontSize: "0.72rem", color: "var(--nec-text-muted)", fontWeight: 600, marginTop: "2px" }}>
-                          {m.detail_score || m.detailScore}
+                  {/* Teams & Scores Row (or Individual Performance / Heats Summary) */}
+                  {isCompetition ? (
+                    <div style={{
+                      background: "var(--nec-surface-raised)",
+                      padding: "14px 16px",
+                      borderRadius: "10px",
+                      margin: "8px 0",
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      gap: "12px"
+                    }}>
+                      <div>
+                        <div style={{ fontWeight: 800, fontSize: "1.02rem", color: "var(--nec-text-main)" }}>
+                          {m.title || m.name || m.event_name || "Performance Event"}
                         </div>
-                      )}
+                        <div style={{ fontSize: "0.78rem", color: "var(--nec-text-muted)", marginTop: "3px" }}>
+                          {m.round || "Round"} • {m.total_entries ?? 0} Athlete{(m.total_entries ?? 0) === 1 ? "" : "s"} Entered
+                        </div>
+                      </div>
+                      <div style={{ textAlign: "right" }}>
+                        <div style={{ fontSize: "0.9rem", fontWeight: 700, color: isLive ? "#ef4444" : "var(--nec-blue-accent, #0274be)" }}>
+                          {m.score_display || `${m.scoring || "Rank"}${m.unit ? ` (${m.unit})` : ""}`}
+                        </div>
+                        <div style={{ fontSize: "0.72rem", color: "var(--nec-text-muted)", marginTop: "2px" }}>
+                          {m.finished_entries ?? 0}/{m.total_entries ?? 0} Recorded
+                        </div>
+                      </div>
                     </div>
+                  ) : (
+                    <div style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      background: "var(--nec-surface-raised)",
+                      padding: "14px 16px",
+                      borderRadius: "10px",
+                      margin: "8px 0"
+                    }}>
+                      {/* Team A */}
+                      <div style={{ flex: 1 }}>
+                        <div style={{ fontWeight: 800, fontSize: "1.05rem", color: "var(--nec-text-main)", lineHeight: 1.2 }}>
+                          {m.team_a_name || m.teamA}
+                        </div>
+                        <div style={{ fontSize: "0.75rem", color: "var(--nec-text-muted)", marginTop: "2px" }}>
+                          {m.dept_a_code || m.deptA || m.team_a_institution}
+                        </div>
+                      </div>
 
-                    {/* Team B */}
-                    <div style={{ flex: 1, textAlign: "right" }}>
-                      <div style={{ fontWeight: 800, fontSize: "1.05rem", color: "var(--nec-text-main)", lineHeight: 1.2 }}>
-                        {m.team_b_name || m.teamB}
+                      {/* Center Score Badge */}
+                      <div style={{ textAlign: "center", padding: "0 16px" }}>
+                        <div style={{
+                          fontSize: "1.5rem",
+                          fontWeight: 800,
+                          color: isLive ? "#ef4444" : "var(--nec-text-main)",
+                          letterSpacing: "1px"
+                        }}>
+                          {m.score_a ?? m.scoreA ?? 0} - {m.score_b ?? m.scoreB ?? 0}
+                        </div>
+                        {(m.detail_score || m.detailScore) && (
+                          <div style={{ fontSize: "0.72rem", color: "var(--nec-text-muted)", fontWeight: 600, marginTop: "2px" }}>
+                            {m.detail_score || m.detailScore}
+                          </div>
+                        )}
                       </div>
-                      <div style={{ fontSize: "0.75rem", color: "var(--nec-text-muted)", marginTop: "2px" }}>
-                        {m.dept_b_code || m.deptB || m.team_b_institution}
+
+                      {/* Team B */}
+                      <div style={{ flex: 1, textAlign: "right" }}>
+                        <div style={{ fontWeight: 800, fontSize: "1.05rem", color: "var(--nec-text-main)", lineHeight: 1.2 }}>
+                          {m.team_b_name || m.teamB}
+                        </div>
+                        <div style={{ fontSize: "0.75rem", color: "var(--nec-text-muted)", marginTop: "2px" }}>
+                          {m.dept_b_code || m.deptB || m.team_b_institution}
+                        </div>
                       </div>
                     </div>
-                  </div>
+                  )}
                 </div>
 
                 {/* Match Footer */}

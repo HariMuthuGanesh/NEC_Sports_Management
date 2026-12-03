@@ -75,6 +75,27 @@ export const createMatch = async (data) => {
         }
     }
 
+    // Enforce Intra/Inter scope separation: prevent department-vs-department teams in Inter-Collegiate tournaments unless rules explicitly allow it
+    if (resolvedTournamentId && resolvedTeamAId && resolvedTeamBId) {
+        const [[tour]] = await pool.execute('SELECT scope, rules FROM tournaments WHERE tournament_id = ? LIMIT 1', [resolvedTournamentId]);
+        if (tour && tour.scope === 'Inter-Collegiate') {
+            const [teamRows] = await pool.execute(
+                'SELECT team_id, team_type, institution_name, department_id FROM teams WHERE team_id IN (?, ?)',
+                [resolvedTeamAId, resolvedTeamBId]
+            );
+            const bothDeptTeams = teamRows.length === 2 && teamRows.every(t =>
+                (['Department', 'Inter-Department', 'Intramural'].includes(t.team_type) || (!t.team_type && !t.institution_name && t.department_id))
+            );
+            const rulesAllowDept = /department|intra/i.test(String(tour.rules || ''));
+            if (bothDeptTeams && !rulesAllowDept) {
+                throw Object.assign(
+                    new Error('Department-vs-department teams cannot be scheduled in an Inter-Collegiate tournament unless tournament rules explicitly permit that arrangement.'),
+                    { statusCode: 400 }
+                );
+            }
+        }
+    }
+
     const durationNum = parseInt(duration_minutes, 10) || 60;
     const computedEndTime = scheduled_end_time || null;
 
@@ -447,6 +468,7 @@ export const getUnifiedSchedule = async (filters = {}) => {
             c.competition_id AS id,
             CONCAT('c_', c.competition_id) AS unified_id,
             'Competition' AS schedule_type,
+            c.name,
             c.name AS title,
             c.event_id,
             c.event_id AS eventId,
@@ -483,11 +505,11 @@ export const getUnifiedSchedule = async (filters = {}) => {
 
     const mappedComps = compRows.map(c => ({
         ...c,
-        team_a_name: c.name,
-        team_b_name: `${c.round} (${c.total_entries} entries)`,
-        matchup: `${c.name} · ${c.round} (${c.total_entries || 0} Entries)`,
+        team_a_name: c.name || c.title,
+        team_b_name: null,
+        matchup: `${c.name || c.title} · ${c.round || 'Final'} (${c.total_entries || 0} Entries)`,
         participants_display: `${c.total_entries || 0} Entries (${c.scoring})`,
-        score_display: c.status === 'Completed' ? `${c.finished_entries}/${c.total_entries} Finished` : `${c.scoring} (${c.unit})`,
+        score_display: c.status === 'Completed' ? `${c.finished_entries}/${c.total_entries} Finished` : `${c.scoring}${c.unit ? ` (${c.unit})` : ''}`,
         date: c.scheduled_time ? String(c.scheduled_time).slice(0, 10) : 'TBD',
         time: c.scheduled_time ? String(c.scheduled_time).slice(11, 16) : 'TBD'
     }));

@@ -91,17 +91,23 @@ export const createAppointmentController = async (req, res, next) => {
     const status = req.body.status || 'Active';
     const remarks = req.body.remarks || null;
 
-    if (!positionCategory && gender && ['Male', 'Female'].includes(gender)) {
-      positionCategory = gender;
-    }
-    if (!positionCategory) {
-      if (role.toLowerCase().includes('female') || role.toLowerCase().includes('women') || role.toLowerCase().includes('girl')) {
-        positionCategory = 'Female';
-      } else if (role.toLowerCase().includes('male') || role.toLowerCase().includes('men') || role.toLowerCase().includes('boy')) {
-        positionCategory = 'Male';
+    const isCollegeScope = scope === 'College';
+    if (isCollegeScope) {
+      positionCategory = null;
+      gender = null;
+    } else {
+      if (!positionCategory && gender && ['Male', 'Female'].includes(gender)) {
+        positionCategory = gender;
       }
+      if (!positionCategory) {
+        if (role.toLowerCase().includes('women') || role.toLowerCase().includes('female')) {
+          positionCategory = 'Female';
+        } else if (role.toLowerCase().includes('men') || role.toLowerCase().includes('male')) {
+          positionCategory = 'Male';
+        }
+      }
+      if (!gender) gender = positionCategory;
     }
-    if (!gender) gender = positionCategory;
 
     if (!studentId || !academicYear || !role || !appointmentDate || !tenureStart || !tenureEnd) {
       return res.status(400).json({
@@ -109,6 +115,16 @@ export const createAppointmentController = async (req, res, next) => {
         error: {
           code: 'VALIDATION_ERROR',
           message: 'Student, Academic Year, Role, Appointment Date, and Tenure Dates are required.'
+        }
+      });
+    }
+
+    if (new Date(tenureEnd) < new Date(tenureStart)) {
+      return res.status(400).json({
+        success: false,
+        error: {
+          code: 'INVALID_TENURE',
+          message: 'Tenure end date must be on or after tenure start date.'
         }
       });
     }

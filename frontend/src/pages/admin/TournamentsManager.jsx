@@ -76,6 +76,7 @@ export default function TournamentsManager() {
 
   // Search, Filter & Sort States
   const [searchQuery, setSearchQuery] = useState("");
+  const [scopeFilter, setScopeFilter] = useState("ALL");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [levelFilter, setLevelFilter] = useState("ALL");
   const [yearFilter, setYearFilter] = useState("ALL");
@@ -604,6 +605,10 @@ export default function TournamentsManager() {
       });
     }
 
+    if (scopeFilter !== "ALL") {
+      list = list.filter(t => formatScope(t.scope) === formatScope(scopeFilter));
+    }
+
     if (statusFilter !== "ALL") {
       list = list.filter(t => (t.status || "Upcoming").toLowerCase() === statusFilter.toLowerCase());
     }
@@ -640,7 +645,7 @@ export default function TournamentsManager() {
     });
 
     return list;
-  }, [tournaments, searchQuery, statusFilter, levelFilter, yearFilter, sortBy]);
+  }, [tournaments, searchQuery, scopeFilter, statusFilter, levelFilter, yearFilter, sortBy]);
 
   // Paginated Tournaments
   const totalPages = Math.ceil(filteredTournaments.length / pageSize) || 1;
@@ -1502,6 +1507,18 @@ export default function TournamentsManager() {
           ))}
         </select>
 
+        {/* Scope Filter (Intra College / Inter College) */}
+        <select
+          className="nec-table-search-input"
+          style={{ width: "auto", margin: 0, padding: "6px 12px" }}
+          value={scopeFilter}
+          onChange={(e) => { setScopeFilter(e.target.value); setCurrentPage(1); }}
+        >
+          <option value="ALL">All Scopes (Intra &amp; Inter)</option>
+          <option value="Intramural">Intra College</option>
+          <option value="Inter-Collegiate">Inter College</option>
+        </select>
+
         {/* Status Filter */}
         <select
           className="nec-table-search-input"
@@ -1531,11 +1548,11 @@ export default function TournamentsManager() {
           <option value="year_desc">Academic Year (Desc)</option>
         </select>
 
-        {(searchQuery || statusFilter !== "ALL" || levelFilter !== "ALL" || yearFilter !== "ALL") && (
+        {(searchQuery || scopeFilter !== "ALL" || statusFilter !== "ALL" || levelFilter !== "ALL" || yearFilter !== "ALL") && (
           <Button 
             variant="ghost" 
             size="sm" 
-            onClick={() => { setSearchQuery(""); setStatusFilter("ALL"); setLevelFilter("ALL"); setYearFilter("ALL"); setSortBy("date_desc"); }}
+            onClick={() => { setSearchQuery(""); setScopeFilter("ALL"); setStatusFilter("ALL"); setLevelFilter("ALL"); setYearFilter("ALL"); setSortBy("date_desc"); }}
           >
             Clear Filters
           </Button>

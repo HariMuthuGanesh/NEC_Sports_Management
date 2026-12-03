@@ -162,31 +162,31 @@ export const findConflictingAppointment = async ({
   departmentId,
   excludeId = null
 }) => {
-  const conditions = ['status = "Active"', 'academic_year = ?'];
+  const conditions = ['a.status = "Active"', 'a.academic_year = ?'];
   const params = [academicYear];
 
   if (excludeId) {
-    conditions.push('appointment_id != ?');
+    conditions.push('a.appointment_id != ?');
     params.push(Number(excludeId));
   }
 
   if (scope === 'College') {
-    conditions.push('appointment_scope = "College"');
+    conditions.push('a.appointment_scope = "College"');
   } else {
-    conditions.push('appointment_scope = "Department"');
-    conditions.push('department_id = ?');
+    conditions.push('a.appointment_scope = "Department"');
+    conditions.push('a.department_id = ?');
     params.push(Number(departmentId));
   }
 
   // Conflict evaluation: match by roleCode or (role + category)
   if (roleCode) {
-    conditions.push('role_code = ?');
+    conditions.push('a.role_code = ?');
     params.push(roleCode);
   } else if (positionCategory) {
-    conditions.push('(appointment_role = ? AND (position_category = ? OR gender = ?))');
+    conditions.push('(a.appointment_role = ? AND (a.position_category = ? OR a.gender = ?))');
     params.push(role, positionCategory, positionCategory);
   } else {
-    conditions.push('appointment_role = ?');
+    conditions.push('a.appointment_role = ?');
     params.push(role);
   }
 
@@ -218,15 +218,21 @@ export const createAppointment = async ({
   remarks = null,
   imsSyncStatus = 'LocalOnly'
 }) => {
-  const cat = positionCategory || (gender === 'Female' ? 'Female' : (gender === 'Male' ? 'Male' : null));
-  const gen = gender || cat;
+  const normalizedRole = String(role || '').trim();
+  const isCollege = scope === 'College';
+  let cat = isCollege ? null : (positionCategory || (gender === 'Female' ? 'Female' : (gender === 'Male' ? 'Male' : null)));
+  if (!isCollege && !cat) {
+    if (normalizedRole.toLowerCase().includes('women') || normalizedRole.toLowerCase().includes('female')) cat = 'Female';
+    else if (normalizedRole.toLowerCase().includes('men') || normalizedRole.toLowerCase().includes('male')) cat = 'Male';
+  }
+  const gen = isCollege ? null : (gender || cat);
 
   let rCode = roleCode;
-  if (!rCode && role && cat) {
-    if (role.includes('President') && cat === 'Male') rCode = 'SPORTS_PRESIDENT_MALE';
-    else if (role.includes('President') && cat === 'Female') rCode = 'SPORTS_PRESIDENT_FEMALE';
-    else if (role.includes('Coordinator') && cat === 'Male') rCode = 'DEPT_COORD_MALE';
-    else if (role.includes('Coordinator') && cat === 'Female') rCode = 'DEPT_COORD_FEMALE';
+  if (!rCode && normalizedRole) {
+    if (normalizedRole === 'Sports President') rCode = 'SPORTS_PRESIDENT';
+    else if (normalizedRole === 'Sports Vice President' || normalizedRole.includes('Vice President')) rCode = 'SPORTS_VICE_PRESIDENT';
+    else if (normalizedRole.includes('Coordinator') && cat === 'Male') rCode = 'DEPT_COORD_MEN';
+    else if (normalizedRole.includes('Coordinator') && cat === 'Female') rCode = 'DEPT_COORD_WOMEN';
   }
 
   const sql = `
@@ -271,15 +277,21 @@ export const updateAppointment = async (id, {
   remarks,
   imsSyncStatus = 'LocalOnly'
 }) => {
-  const cat = positionCategory || (gender === 'Female' ? 'Female' : (gender === 'Male' ? 'Male' : null));
-  const gen = gender || cat;
+  const normalizedRole = String(role || '').trim();
+  const isCollege = scope === 'College';
+  let cat = isCollege ? null : (positionCategory || (gender === 'Female' ? 'Female' : (gender === 'Male' ? 'Male' : null)));
+  if (!isCollege && !cat) {
+    if (normalizedRole.toLowerCase().includes('women') || normalizedRole.toLowerCase().includes('female')) cat = 'Female';
+    else if (normalizedRole.toLowerCase().includes('men') || normalizedRole.toLowerCase().includes('male')) cat = 'Male';
+  }
+  const gen = isCollege ? null : (gender || cat);
 
   let rCode = roleCode;
-  if (!rCode && role && cat) {
-    if (role.includes('President') && cat === 'Male') rCode = 'SPORTS_PRESIDENT_MALE';
-    else if (role.includes('President') && cat === 'Female') rCode = 'SPORTS_PRESIDENT_FEMALE';
-    else if (role.includes('Coordinator') && cat === 'Male') rCode = 'DEPT_COORD_MALE';
-    else if (role.includes('Coordinator') && cat === 'Female') rCode = 'DEPT_COORD_FEMALE';
+  if (!rCode && normalizedRole) {
+    if (normalizedRole === 'Sports President') rCode = 'SPORTS_PRESIDENT';
+    else if (normalizedRole === 'Sports Vice President' || normalizedRole.includes('Vice President')) rCode = 'SPORTS_VICE_PRESIDENT';
+    else if (normalizedRole.includes('Coordinator') && cat === 'Male') rCode = 'DEPT_COORD_MEN';
+    else if (normalizedRole.includes('Coordinator') && cat === 'Female') rCode = 'DEPT_COORD_WOMEN';
   }
 
   const sql = `

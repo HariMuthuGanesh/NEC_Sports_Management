@@ -28,27 +28,17 @@ import "./AppointmentsManager.css";
 
 const COLLEGE_ROLES = [
   "Sports President",
-  "Vice President (Sports)",
-  "Sports Secretary",
-  "Joint Sports Secretary",
-  "Custom Role..."
+  "Sports Vice President"
 ];
 
 const DEPARTMENT_ROLES = [
-  "Department Sports Coordinator",
-  "Department Sports Secretary",
-  "Joint Department Coordinator",
-  "Custom Role..."
+  "Department Coordinator – Men",
+  "Department Coordinator – Women"
 ];
 
 const PRESET_ROLES = [
-  "Sports President",
-  "Department Sports Coordinator",
-  "Vice President (Sports)",
-  "Sports Secretary",
-  "Joint Sports Secretary",
-  "Department Sports Secretary",
-  "Custom Role..."
+  ...COLLEGE_ROLES,
+  ...DEPARTMENT_ROLES
 ];
 
 export default function AppointmentsManager() {
@@ -101,7 +91,7 @@ export default function AppointmentsManager() {
     scope: "Department",
     gender: "Male",
     departmentId: "",
-    roleSelect: "Department Sports Coordinator",
+    roleSelect: "Department Coordinator – Men",
     customRole: "",
     studentId: "",
     studentName: "",
@@ -117,7 +107,8 @@ export default function AppointmentsManager() {
     setFormData(prev => ({
       ...prev,
       scope: newScope,
-      roleSelect: newScope === "College" ? "Sports President" : "Department Sports Coordinator",
+      roleSelect: newScope === "College" ? "Sports President" : "Department Coordinator – Men",
+      gender: newScope === "College" ? "" : "Male",
       customRole: "",
       departmentId: newScope === "College" ? "" : prev.departmentId
     }));
@@ -224,7 +215,7 @@ export default function AppointmentsManager() {
       scope: "Department",
       gender: "Male",
       departmentId: "",
-      roleSelect: "Department Sports Coordinator",
+      roleSelect: "Department Coordinator – Men",
       customRole: "",
       studentId: "",
       studentName: "",
@@ -248,16 +239,25 @@ export default function AppointmentsManager() {
       return;
     }
 
-    const finalRole = formData.roleSelect === "Custom Role..." ? formData.customRole.trim() : formData.roleSelect;
+    const finalRole = formData.roleSelect;
     if (!finalRole) {
-      setModalError("Appointment role/title cannot be empty.");
+      setModalError("Appointment position cannot be empty.");
       return;
     }
 
     if (formData.scope === "Department" && !formData.departmentId) {
-      setModalError("Department is required for Department Sports Coordinator appointments.");
+      setModalError("Department is required for Department Coordinator appointments.");
       return;
     }
+
+    if (formData.tenureStart && formData.tenureEnd && new Date(formData.tenureEnd) < new Date(formData.tenureStart)) {
+      setModalError("Tenure end date must be on or after tenure start date.");
+      return;
+    }
+
+    const derivedGender = formData.scope === "College"
+      ? null
+      : (finalRole.includes("Women") ? "Female" : "Male");
 
     setSubmitting(true);
     setModalError(null);
@@ -266,8 +266,8 @@ export default function AppointmentsManager() {
         student_id: Number(formData.studentId),
         academic_year: formData.academicYear.trim(),
         appointment_role: finalRole,
-        position_category: formData.gender,
-        gender: formData.gender,
+        position_category: derivedGender,
+        gender: derivedGender,
         appointment_scope: formData.scope,
         department_id: formData.scope === "Department" ? Number(formData.departmentId) : null,
         appointment_date: formData.appointmentDate,
@@ -522,6 +522,68 @@ export default function AppointmentsManager() {
         </button>
       </div>
 
+      {/* ── College-Level Leadership & Vacant Positions Summary ────── */}
+      {activeTab === "current" && (() => {
+        const targetYear = filterYear !== "ALL" ? filterYear : defaultYear;
+        const activeInYear = appointments.filter(a => a.status === "Active" && (!targetYear || a.academic_year === targetYear));
+        const collegeSlots = COLLEGE_ROLES.map(roleName => ({
+          roleName,
+          holder: activeInYear.find(a => a.appointment_scope === "College" && a.appointment_role === roleName)
+        }));
+        const academicDepts = departments.filter(d => String(d.code || "").toUpperCase() !== "DPE");
+        const vacantDeptSlots = [];
+        academicDepts.forEach(d => {
+          const dId = Number(d.id || d.department_id);
+          const hasMen = activeInYear.some(a => a.appointment_scope === "Department" && Number(a.department_id) === dId && (a.position_category === "Male" || String(a.appointment_role).includes("Men")));
+          const hasWomen = activeInYear.some(a => a.appointment_scope === "Department" && Number(a.department_id) === dId && (a.position_category === "Female" || String(a.appointment_role).includes("Women")));
+          if (!hasMen) vacantDeptSlots.push(`${d.code} (Men)`);
+          if (!hasWomen) vacantDeptSlots.push(`${d.code} (Women)`);
+        });
+        return (
+          <div className="nec-app-filter-card" style={{ marginBottom: "14px", display: "flex", flexDirection: "column", gap: "10px" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
+              <strong style={{ fontSize: "0.9rem", color: "var(--nec-text-main)" }}>
+                Leadership Coverage &amp; Vacant Positions (AY {targetYear})
+              </strong>
+              <span style={{ fontSize: "0.78rem", color: "var(--nec-text-muted)" }}>
+                Department Coordinator Slots Vacant: <strong>{vacantDeptSlots.length}</strong> / {academicDepts.length * 2}
+              </span>
+            </div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "10px" }}>
+              {collegeSlots.map(slot => (
+                <div
+                  key={slot.roleName}
+                  style={{
+                    padding: "6px 12px",
+                    borderRadius: "8px",
+                    border: "1px solid var(--nec-border, #e2e8f0)",
+                    fontSize: "0.8rem",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "8px"
+                  }}
+                >
+                  <strong>{slot.roleName}:</strong>
+                  {slot.holder ? (
+                    <span style={{ color: "#10b981", fontWeight: 600 }}>
+                      {slot.holder.student_name} ({slot.holder.register_number})
+                    </span>
+                  ) : (
+                    <span style={{ color: "#f59e0b", fontWeight: 600 }}>Vacant</span>
+                  )}
+                </div>
+              ))}
+            </div>
+            {vacantDeptSlots.length > 0 && (
+              <div style={{ fontSize: "0.78rem", color: "var(--nec-text-muted)" }}>
+                <strong>Vacant Department Coordinator Slots:</strong> {vacantDeptSlots.slice(0, 8).join(", ")}
+                {vacantDeptSlots.length > 8 ? ` (+${vacantDeptSlots.length - 8} more)` : ""}
+              </div>
+            )}
+          </div>
+        );
+      })()}
+
       {/* ── Filter & Search Toolbar ─────────────────────────────────── */}
       <div className="nec-app-filter-card">
         <div className="nec-app-filter-row">
@@ -582,6 +644,22 @@ export default function AppointmentsManager() {
             <option value="ALL">All Wings / Genders</option>
             <option value="Male">👨 Boys Wing (Male)</option>
             <option value="Female">👩 Girls Wing (Female)</option>
+          </select>
+
+          <select
+            className="nec-app-select"
+            value={filterRole}
+            onChange={(e) => {
+              setFilterRole(e.target.value);
+              setPage(1);
+            }}
+          >
+            <option value="ALL">All Leadership Positions</option>
+            {PRESET_ROLES.map((r) => (
+              <option key={r} value={r}>
+                {r}
+              </option>
+            ))}
           </select>
 
           <select
@@ -889,19 +967,28 @@ export default function AppointmentsManager() {
               </div>
             </div>
 
-            <div className="nec-app-form-group">
-              <label className="nec-app-form-label">
-                Position Category <span style={{ color: "#ef4444" }}>*</span>
-              </label>
-              <select
-                className="nec-app-select"
-                value={formData.gender}
-                onChange={(e) => setFormData({ ...formData, gender: e.target.value })}
-              >
-                <option value="Male">Male</option>
-                <option value="Female">Female</option>
-              </select>
-            </div>
+            {formData.scope === "Department" && (
+              <div className="nec-app-form-group">
+                <label className="nec-app-form-label">
+                  Coordinator Wing <span style={{ color: "#ef4444" }}>*</span>
+                </label>
+                <select
+                  className="nec-app-select"
+                  value={formData.gender || "Male"}
+                  onChange={(e) => {
+                    const g = e.target.value;
+                    setFormData({
+                      ...formData,
+                      gender: g,
+                      roleSelect: g === "Female" ? "Department Coordinator – Women" : "Department Coordinator – Men"
+                    });
+                  }}
+                >
+                  <option value="Male">Men (Boys Wing)</option>
+                  <option value="Female">Women (Girls Wing)</option>
+                </select>
+              </div>
+            )}
           </div>
 
           {/* Student Picker */}
@@ -994,13 +1081,20 @@ export default function AppointmentsManager() {
           <div className="nec-app-form-grid">
             <div className="nec-app-form-group">
               <label className="nec-app-form-label">
-                Appointment Role / Title <span style={{ color: "#ef4444" }}>*</span>
+                Leadership Position <span style={{ color: "#ef4444" }}>*</span>
               </label>
               <select
                 className="nec-app-select"
                 style={{ width: "100%" }}
                 value={formData.roleSelect}
-                onChange={(e) => setFormData({ ...formData, roleSelect: e.target.value })}
+                onChange={(e) => {
+                  const r = e.target.value;
+                  setFormData({
+                    ...formData,
+                    roleSelect: r,
+                    gender: formData.scope === "Department" ? (r.includes("Women") ? "Female" : "Male") : ""
+                  });
+                }}
               >
                 {(formData.scope === "College" ? COLLEGE_ROLES : DEPARTMENT_ROLES).map((r) => (
                   <option key={r} value={r}>
@@ -1009,22 +1103,6 @@ export default function AppointmentsManager() {
                 ))}
               </select>
             </div>
-
-            {formData.roleSelect === "Custom Role..." && (
-              <div className="nec-app-form-group">
-                <label className="nec-app-form-label">
-                  Custom Role Title <span style={{ color: "#ef4444" }}>*</span>
-                </label>
-                <input
-                  type="text"
-                  className="nec-app-form-input"
-                  placeholder="e.g. Athletics Captain / Coordinator"
-                  required
-                  value={formData.customRole}
-                  onChange={(e) => setFormData({ ...formData, customRole: e.target.value })}
-                />
-              </div>
-            )}
 
             <div className="nec-app-form-group">
               <label className="nec-app-form-label">
@@ -1221,27 +1299,53 @@ export default function AppointmentsManager() {
 
             <div className="nec-app-form-grid">
               <div className="nec-app-form-group">
-                <label className="nec-app-form-label">Appointment Role / Title</label>
-                <input
-                  type="text"
-                  className="nec-app-form-input"
-                  required
-                  value={selectedAppointment.appointment_role || ""}
-                  onChange={(e) => setSelectedAppointment({ ...selectedAppointment, appointment_role: e.target.value })}
-                />
-              </div>
-
-              <div className="nec-app-form-group">
-                <label className="nec-app-form-label">Position Category</label>
+                <label className="nec-app-form-label">Leadership Position</label>
                 <select
                   className="nec-app-select"
-                  value={selectedAppointment.position_category || selectedAppointment.gender || "Male"}
-                  onChange={(e) => setSelectedAppointment({ ...selectedAppointment, position_category: e.target.value, gender: e.target.value })}
+                  required
+                  value={selectedAppointment.appointment_role || ""}
+                  onChange={(e) => {
+                    const r = e.target.value;
+                    const isDept = selectedAppointment.appointment_scope === "Department";
+                    const g = isDept ? (r.includes("Women") ? "Female" : "Male") : null;
+                    setSelectedAppointment({
+                      ...selectedAppointment,
+                      appointment_role: r,
+                      position_category: g,
+                      gender: g
+                    });
+                  }}
                 >
-                  <option value="Male">Male</option>
-                  <option value="Female">Female</option>
+                  {(selectedAppointment.appointment_scope === "College" ? COLLEGE_ROLES : DEPARTMENT_ROLES).map((r) => (
+                    <option key={r} value={r}>{r}</option>
+                  ))}
+                  {!PRESET_ROLES.includes(selectedAppointment.appointment_role) && selectedAppointment.appointment_role && (
+                    <option value={selectedAppointment.appointment_role}>{selectedAppointment.appointment_role}</option>
+                  )}
                 </select>
               </div>
+
+              {selectedAppointment.appointment_scope === "Department" && (
+                <div className="nec-app-form-group">
+                  <label className="nec-app-form-label">Coordinator Wing</label>
+                  <select
+                    className="nec-app-select"
+                    value={selectedAppointment.position_category || selectedAppointment.gender || "Male"}
+                    onChange={(e) => {
+                      const g = e.target.value;
+                      setSelectedAppointment({
+                        ...selectedAppointment,
+                        position_category: g,
+                        gender: g,
+                        appointment_role: g === "Female" ? "Department Coordinator – Women" : "Department Coordinator – Men"
+                      });
+                    }}
+                  >
+                    <option value="Male">Men (Boys Wing)</option>
+                    <option value="Female">Women (Girls Wing)</option>
+                  </select>
+                </div>
+              )}
             </div>
 
             <div className="nec-app-form-grid">
