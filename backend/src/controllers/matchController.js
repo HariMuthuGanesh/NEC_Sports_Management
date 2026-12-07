@@ -1,5 +1,6 @@
 import { createMatch as createMatchSql, deleteMatch as deleteMatchSql, updateMatchScore, getAllMatches } from '../models/sql/matchSqlModel.js';
 import pool from '../config/db.js';
+import { assertIntraFixtures } from '../services/eventWorkflow.js';
 import { assertTeamAccess, assertMatchAccess } from '../services/accessScope.js';
 import { resolveTeamCaptainUserId, sendSystemNotification, notifyDepartmentCoordinator, notifyTeamMembers } from '../services/emailService.js';
 
@@ -70,6 +71,11 @@ export const createMatch = async (req, res, next) => {
         }
 
         const sportIdNum = Number(sport_id) || (teamRows[0]?.sport_id ? Number(teamRows[0].sport_id) : null);
+        const eventId = req.body.event_id || req.body.eventId;
+        await assertIntraFixtures(tournament_id, eventId);
+        for (const linkedTournamentId of new Set(teamRows.map(team => team.tournament_id).filter(Boolean))) {
+            if (Number(tournament_id) !== linkedTournamentId) await assertIntraFixtures(linkedTournamentId);
+        }
         for (const t of teamRows) {
             if (tournament_id && Number(t.tournament_id) !== Number(tournament_id)) return res.status(400).json({ success: false, error: { message: 'Both teams must be registered in this tournament.' } });
             if (t.status !== 'Approved') {
@@ -365,11 +371,14 @@ export const generateBracketFixtures = async (req, res, next) => {
         }
 
         // Fetch eligible approved teams
+        await assertIntraFixtures(tournament_id, event_id);
         let teamsToBracket = [];
         if (Array.isArray(team_ids) && team_ids.length >= 2) {
             const [rows] = await pool.execute(
-                `SELECT team_id, name, department_id FROM teams WHERE team_id IN (${team_ids.map(() => '?').join(',')}) AND status = 'Approved'`,
-                team_ids
+                `SELECT team_id, name, department_id FROM teams WHERE team_id IN (${team_ids.map(() => '?').join(',')})
+                 AND status = 'Approved' AND sport_id = ? AND (tournament_id = ? OR tournament_id IS NULL)
+                 AND (? IS NULL OR event_id = ?)`,
+                [...team_ids, sport_id, tournament_id, event_id, event_id]
             );
             const rowMap = new Map(rows.map(r => [r.team_id, r]));
             teamsToBracket = team_ids.map(id => rowMap.get(id)).filter(Boolean);

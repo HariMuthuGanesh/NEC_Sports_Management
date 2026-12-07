@@ -155,6 +155,7 @@ import {
     addEventEntryController,
     removeEventEntryController
 } from '../controllers/eventRegistrationController.js';
+import { getEventApplications, getMyEventApplication, applyToEvent, reviewEventApplication, saveEventWorkflow } from '../controllers/eventApplicationsController.js';
 import {
     listCoordinatorsController,
     createCoordinatorController,
@@ -417,6 +418,11 @@ router.post('/events/:id/results/finalize', protect, authorize('Admin', 'Sports 
 router.delete('/events/:id/results/:resultId', protect, authorize('Admin', 'Sports President'), deleteEventResultController);
 router.get('/events/:id/teams', protect, authorize('Admin', 'Sports President', 'Coordinator'), getEventTeamsController);
 router.get('/events/:id/entries', protect, authorize('Admin', 'Sports President', 'Coordinator'), getEventEntriesController);
+router.get('/events/:id/applications/me', protect, authorize('Player', 'Captain'), getMyEventApplication);
+router.post('/events/:id/applications', protect, authorize('Player', 'Captain'), applyToEvent);
+router.get('/events/:id/applications', protect, authorize('Admin', 'Sports President'), getEventApplications);
+router.patch('/events/:id/applications/:studentId', protect, authorize('Admin', 'Sports President'), reviewEventApplication);
+router.put('/events/:id/workflow', protect, authorize('Admin', 'Sports President'), saveEventWorkflow);
 router.post('/events/:id/entries', protect, authorize('Admin', 'Sports President', 'Coordinator'), addEventEntryController);
 router.delete('/event-entries/:entryId', protect, authorize('Admin', 'Sports President', 'Coordinator'), removeEventEntryController);
 router.get('/sports/:id/categories', listSportCategoriesController);

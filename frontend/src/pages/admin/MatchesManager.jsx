@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { matchesApi, sportsApi, teamsApi, tournamentsApi, eventsApi, apiFetch } from "../../services/api/apiServices";
+import { isInterCollege } from "../../components/common/EventEnrollment";
 import Table from "../../components/common/Table";
 import Badge from "../../components/common/Badge";
 import Button from "../../components/common/Button";
@@ -106,8 +107,8 @@ export default function MatchesManager() {
       const safeMatches = Array.isArray(mList) ? mList : [];
       const safeVenues = Array.isArray(vList) ? vList : [];
       const safeTeams = Array.isArray(tList) ? tList : [];
-      const safeTournaments = Array.isArray(tourList) ? tourList : [];
-      const safeEvents = Array.isArray(evList) ? evList : [];
+      const safeTournaments = Array.isArray(tourList) ? tourList.filter((item) => !isInterCollege(item)) : [];
+      const safeEvents = Array.isArray(evList) ? evList.filter((item) => !isInterCollege(item)) : [];
 
       setMatches(safeMatches);
       setVenues(safeVenues);

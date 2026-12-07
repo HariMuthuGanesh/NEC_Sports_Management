@@ -52,7 +52,7 @@ const escapeHtml = (input) => String(input || '')
 export const sendPasswordResetEmail = async ({ to, username, tempPassword, resetBy = 'System Administrator' }) => {
     const transporter = createTransporter();
     const fromAddress = process.env.EMAIL_FROM || '"NEC Sports Directorate" <no-reply@nec.edu.in>';
-    const loginUrl = `${process.env.FRONTEND_URL || 'http://localhost:5173'}/login`;
+    const loginUrl = `${process.env.FRONTEND_URL || 'http://localhost:5175'}/login`;
     const safeUsername = escapeHtml(username || 'User');
     const safeResetBy = escapeHtml(resetBy);
     const safeTemporaryPassword = escapeHtml(tempPassword);
@@ -162,7 +162,7 @@ export const sendAnnouncementEmail = async ({
     }
 
     const fromAddress = process.env.EMAIL_FROM || '"NEC Sports Directorate" <no-reply@nec.edu.in>';
-    const portalUrl = `${process.env.FRONTEND_URL || 'http://localhost:5173'}/announcements`;
+    const portalUrl = `${process.env.FRONTEND_URL || 'http://localhost:5175'}/announcements`;
     const safeTitle = escapeHtml(title);
     const safeContent = escapeHtml(content).replace(/\n/g, '<br>');
     const safePriority = escapeHtml(priority);

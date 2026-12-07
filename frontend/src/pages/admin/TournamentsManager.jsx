@@ -137,6 +137,7 @@ export default function TournamentsManager() {
     venue: "",
     rules: "",
     registrationStatus: "Open",
+    applicationsEnabled: false,
     eventStatus: "Scheduled"
   };
   const [eventForm, setEventForm] = useState(initialEventForm);
@@ -442,6 +443,7 @@ export default function TournamentsManager() {
       venue: ev.venue || "",
       rules: ev.rules || "",
       registrationStatus: ev.registration_status || ev.status || "Open",
+      applicationsEnabled: Boolean(ev.student_applications_enabled),
       eventStatus: ev.event_status || ev.eventStatus || "Scheduled"
     });
     setModalError("");
@@ -531,6 +533,7 @@ export default function TournamentsManager() {
         venue: eventForm.venue.trim() || null,
         rules: eventForm.rules.trim() || null,
         registration_status: eventForm.registrationStatus,
+        student_applications_enabled: eventForm.applicationsEnabled,
         event_status: eventForm.eventStatus
       };
 
@@ -982,9 +985,9 @@ export default function TournamentsManager() {
                             size="sm"
                             icon={Activity}
                             onClick={() => setActiveEventForWorkspace(ev)}
-                            title="Manage fixtures and competitions for this event"
+                            title="Manage enrollment, schedules and results for this event"
                           >
-                            Fixtures
+                            Event Workspace
                           </Button>
                           <Button
                             variant="outline"
@@ -1256,6 +1259,12 @@ export default function TournamentsManager() {
                 </select>
               </div>
             </div>
+
+            <label>
+              <input type="checkbox" checked={Boolean(eventForm.applicationsEnabled)}
+                onChange={(e) => setEventForm(prev => ({ ...prev, applicationsEnabled: e.target.checked }))} />
+              Accept student applications
+            </label>
 
             <div className="nec-grid-3">
               <div>

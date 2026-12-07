@@ -93,6 +93,9 @@ export const getAllEvents = async (options = {}) => {
                 e.event_id AS id,
                 e.tournament_id,
                 e.tournament_id AS tournamentId,
+                t.scope AS tournament_scope,
+                e.student_applications_enabled,
+                e.host_schedule_url,
                 e.sport_id,
                 e.sport_id AS sportId,
                 e.name,
@@ -179,6 +182,9 @@ export const getEventByIdSql = async (id) => {
             e.event_id AS id,
             e.tournament_id,
             e.tournament_id AS tournamentId,
+            t.scope AS tournament_scope,
+            e.student_applications_enabled,
+            e.host_schedule_url,
             e.sport_id,
             e.sport_id AS sportId,
             e.name,
@@ -344,9 +350,9 @@ export const createEventSql = async (eventData) => {
             tournament_id, sport_id, name, category, gender_category, event_category, participation_type,
             competition_format, format_stage, fixture_requirement,
             registration_status, event_status, min_players, max_players, max_teams, duration_minutes,
-            start_time, end_time, reg_deadline, venue, rules
+            start_time, end_time, reg_deadline, venue, rules, student_applications_enabled
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `;
     const [result] = await pool.execute(sql, [
         tourId,
@@ -369,7 +375,8 @@ export const createEventSql = async (eventData) => {
         endTime,
         regDeadline,
         venue,
-        rules
+        rules,
+        eventData.student_applications_enabled === true
     ]);
     return result.insertId;
 };
@@ -425,7 +432,8 @@ export const updateEventSql = async (id, eventData) => {
         SET tournament_id = ?, sport_id = ?, name = ?, category = ?, gender_category = ?, event_category = ?, participation_type = ?,
             competition_format = ?, format_stage = ?, fixture_requirement = ?,
             registration_status = ?, event_status = ?, min_players = ?, max_players = ?, max_teams = ?,
-            duration_minutes = ?, start_time = ?, end_time = ?, reg_deadline = ?, venue = ?, rules = ?
+            duration_minutes = ?, start_time = ?, end_time = ?, reg_deadline = ?, venue = ?, rules = ?,
+            student_applications_enabled = ?
         WHERE event_id = ?
     `;
     const [result] = await pool.execute(sql, [
@@ -450,6 +458,7 @@ export const updateEventSql = async (id, eventData) => {
         regDeadline,
         venue,
         rules,
+        eventData.student_applications_enabled === undefined ? current.student_applications_enabled : eventData.student_applications_enabled === true,
         id
     ]);
 

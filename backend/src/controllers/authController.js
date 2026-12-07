@@ -309,7 +309,7 @@ export const oauthStart = async (req, res, next) => {
         const issuer = await Issuer.discover(config.issuer);
         const client = new issuer.Client({
             client_id: config.client_id,
-            redirect_uris: [`${process.env.BACKEND_PUBLIC_URL || 'http://localhost:5000'}/api/auth/oauth/${providerId}/callback`],
+            redirect_uris: [`${process.env.BACKEND_PUBLIC_URL || `http://localhost:${process.env.PORT || 5000}`}/api/auth/oauth/${providerId}/callback`],
             response_types: ['code']
         });
 
@@ -332,34 +332,34 @@ export const oauthCallback = async (req, res, next) => {
     try {
         const providerId = req.params.provider;
         const config = getProviderConfig(providerId);
-        if (!config) return res.redirect(`${process.env.FRONTEND_URL || 'http://localhost:5173'}/auth/callback#error=OAUTH_UNKNOWN_PROVIDER`);
+        if (!config) return res.redirect(`${process.env.FRONTEND_URL || 'http://localhost:5175'}/auth/callback#error=OAUTH_UNKNOWN_PROVIDER`);
 
         const txnCookie = req.signedCookies.nec_oauth_txn;
-        if (!txnCookie) return res.redirect(`${process.env.FRONTEND_URL || 'http://localhost:5173'}/auth/callback#error=OAUTH_STATE_MISMATCH`);
+        if (!txnCookie) return res.redirect(`${process.env.FRONTEND_URL || 'http://localhost:5175'}/auth/callback#error=OAUTH_STATE_MISMATCH`);
 
         const txn = JSON.parse(txnCookie);
         if (txn.state !== req.query.state || txn.providerId !== providerId) {
-            return res.redirect(`${process.env.FRONTEND_URL || 'http://localhost:5173'}/auth/callback#error=OAUTH_STATE_MISMATCH`);
+            return res.redirect(`${process.env.FRONTEND_URL || 'http://localhost:5175'}/auth/callback#error=OAUTH_STATE_MISMATCH`);
         }
 
         const issuer = await Issuer.discover(config.issuer);
         const client = new issuer.Client({
             client_id: config.client_id,
             client_secret: config.client_secret,
-            redirect_uris: [`${process.env.BACKEND_PUBLIC_URL || 'http://localhost:5000'}/api/auth/oauth/${providerId}/callback`],
+            redirect_uris: [`${process.env.BACKEND_PUBLIC_URL || `http://localhost:${process.env.PORT || 5000}`}/api/auth/oauth/${providerId}/callback`],
             response_types: ['code']
         });
 
         const params = client.callbackParams(req);
         const tokenSet = await client.callback(
-            `${process.env.BACKEND_PUBLIC_URL || 'http://localhost:5000'}/api/auth/oauth/${providerId}/callback`, 
+            `${process.env.BACKEND_PUBLIC_URL || `http://localhost:${process.env.PORT || 5000}`}/api/auth/oauth/${providerId}/callback`,
             params, 
             { code_verifier: txn.code_verifier, state: txn.state, nonce: txn.nonce }
         );
 
         const claims = tokenSet.claims();
         if (claims.email_verified !== true || typeof claims.email !== 'string' || !claims.sub) {
-            return res.redirect(`${process.env.FRONTEND_URL || 'http://localhost:5173'}/auth/callback#error=OAUTH_EMAIL_UNVERIFIED`);
+            return res.redirect(`${process.env.FRONTEND_URL || 'http://localhost:5175'}/auth/callback#error=OAUTH_EMAIL_UNVERIFIED`);
         }
 
         const email = claims.email.toLowerCase();
@@ -379,7 +379,7 @@ export const oauthCallback = async (req, res, next) => {
             const userByEmail = await findUserByUsernameOrEmail(email);
             if (userByEmail) {
                 if (!req.user || req.user.id !== userByEmail.id || txn.linkUserId !== req.user.id) {
-                    return res.redirect(`${process.env.FRONTEND_URL || 'http://localhost:5173'}/auth/callback#error=Sign%20in%20with%20your%20password%20before%20linking%20this%20account.`);
+                    return res.redirect(`${process.env.FRONTEND_URL || 'http://localhost:5175'}/auth/callback#error=Sign%20in%20with%20your%20password%20before%20linking%20this%20account.`);
                 }
                 userIdToLogin = userByEmail.id;
                 await pool.execute('UPDATE users SET oauth_provider = ?, oauth_subject = ? WHERE id = ?', [providerId, subject, userIdToLogin]);
@@ -407,7 +407,7 @@ export const oauthCallback = async (req, res, next) => {
                     
                     console.log(`[OAUTH LINK] STEP 3: Linked legacy student for ${email}, user_id: ${userIdToLogin}`);
                 } else {
-                    return res.redirect(`${process.env.FRONTEND_URL || 'http://localhost:5173'}/auth/callback#error=OAUTH_NOT_ON_ROSTER`);
+                    return res.redirect(`${process.env.FRONTEND_URL || 'http://localhost:5175'}/auth/callback#error=OAUTH_NOT_ON_ROSTER`);
                 }
             }
         }
@@ -415,7 +415,7 @@ export const oauthCallback = async (req, res, next) => {
         // Login Logic
         const finalUser = await findUserById(userIdToLogin);
         if (!finalUser.is_active) {
-            return res.redirect(`${process.env.FRONTEND_URL || 'http://localhost:5173'}/auth/callback#error=ACCOUNT_DISABLED`);
+            return res.redirect(`${process.env.FRONTEND_URL || 'http://localhost:5175'}/auth/callback#error=ACCOUNT_DISABLED`);
         }
 
         await updateLastLogin(userIdToLogin);
@@ -429,10 +429,10 @@ export const oauthCallback = async (req, res, next) => {
         res.clearCookie('nec_oauth_txn');
         res.cookie('token', token, AUTH_COOKIE_OPTIONS);
         
-        return res.redirect(`${process.env.FRONTEND_URL || 'http://localhost:5173'}/auth/callback?success=1`);
+        return res.redirect(`${process.env.FRONTEND_URL || 'http://localhost:5175'}/auth/callback?success=1`);
     } catch (err) {
         console.error('[OAUTH CALLBACK ERROR]', err);
-        return res.redirect(`${process.env.FRONTEND_URL || 'http://localhost:5173'}/auth/callback#error=OAUTH_FAILED`);
+        return res.redirect(`${process.env.FRONTEND_URL || 'http://localhost:5175'}/auth/callback#error=OAUTH_FAILED`);
     }
 };
 

@@ -1,0 +1,43 @@
+.nec-event-enrollment {
+  margin-block: 12px;
+  padding: 16px;
+  border: 1px solid var(--nec-border);
+  border-radius: 12px;
+  background: var(--nec-surface);
+}
+
+.nec-event-enrollment form {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+
+.nec-event-enrollment form p {
+  margin: 0;
+  color: var(--nec-text-muted);
+}
+
+.nec-event-enrollment input[type="url"] {
+  display: block;
+  width: min(440px, 70vw);
+  margin-block: 4px;
+  padding: 8px;
+  border: 1px solid var(--nec-border);
+  border-radius: 6px;
+  color: inherit;
+  background: var(--nec-surface);
+}
+
+.nec-event-enrollment ul {
+  padding: 0;
+  list-style: none;
+}
+
+.nec-event-enrollment li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-block: 8px;
+  border-top: 1px solid var(--nec-border);
+}

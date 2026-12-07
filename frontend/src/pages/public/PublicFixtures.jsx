@@ -682,10 +682,12 @@ export default function PublicFixtures({ departmentCode, onNavigate }) {
         <Card style={{ padding: "48px 24px", textAlign: "center" }}>
           <Calendar size={48} style={{ color: "var(--nec-text-muted)", margin: "0 auto 16px" }} />
           <h3 style={{ margin: "0 0 8px", color: "var(--nec-text-main)" }}>
-            {statusTab === "UPCOMING" ? "No Upcoming Matches Scheduled" : "No Matches Found for Current Filter"}
+            {scope === "Inter-Collegiate" ? "No Inter College fixtures listed"
+              : statusTab === "UPCOMING" ? "No Upcoming Matches Scheduled" : "No Matches Found for Current Filter"}
           </h3>
           <p style={{ margin: 0, color: "var(--nec-text-muted)", maxWidth: "560px", marginInline: "auto" }}>
-            {statusTab === "UPCOMING"
+            {scope === "Inter-Collegiate" ? "Host schedules are shared on the tournament’s event list when available."
+              : statusTab === "UPCOMING"
               ? (liveCount > 0
                   ? `All upcoming fixtures have already commenced or concluded. There is currently ${liveCount} match live in progress and ${allMatches.length} overall fixtures available in the continuous master schedule.`
                   : "All currently scheduled fixtures for this tournament or scope have concluded. You can inspect all past results or browse active tournaments.")

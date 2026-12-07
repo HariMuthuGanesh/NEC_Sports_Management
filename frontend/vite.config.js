@@ -5,6 +5,8 @@ import react from '@vitejs/plugin-react'
 export default defineConfig({
   plugins: [react()],
   server: {
+    port: 5175,
+    strictPort: true,
     allowedHosts: [
       'customable-donald-bigwigged.ngrok-free.dev',
       '.e2b.app', // sandbox live preview hosts

@@ -26,7 +26,9 @@ function formatDate(dateStr) {
   }
 }
 
-export default function PublicTournaments() {
+import { HostSchedule, StudentEventEnrollment, isInterCollege } from "../../components/common/EventEnrollment";
+
+export default function PublicTournaments({ onNavigate }) {
   const [scope, setScope] = useState("ALL"); // 'ALL', 'Intramural', 'Inter-Collegiate'
   const [tournaments, setTournaments] = useState([]);
   const [levels, setLevels] = useState([]);
@@ -608,6 +610,10 @@ export default function PublicTournaments() {
                                   <span> • Format: <strong>{ev.competition_format}</strong></span>
                                 )}
                               </div>
+                              {isInterCollege(tournamentDetail.tournament) && <HostSchedule url={ev.host_schedule_url} />}
+                              {Boolean(ev.student_applications_enabled) && (
+                                <StudentEventEnrollment event={ev} onSignIn={() => onNavigate("login")} />
+                              )}
                             </div>
                             <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
                               {ev.competition_format && (
@@ -667,7 +673,9 @@ export default function PublicTournaments() {
                     <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
                       {tournamentDetail.matches?.length === 0 ? (
                         <div style={{ textAlign: "center", padding: "20px", color: "var(--nec-text-muted)" }}>
-                          No matches scheduled under this tournament yet.
+                          {isInterCollege(tournamentDetail.tournament)
+                            ? "Host schedules are listed under each event when available."
+                            : "No matches scheduled under this tournament yet."}
                         </div>
                       ) : (
                         tournamentDetail.matches.map(m => (

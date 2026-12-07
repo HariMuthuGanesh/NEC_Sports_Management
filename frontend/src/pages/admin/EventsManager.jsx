@@ -29,6 +29,7 @@ import {
   CheckCircle2
 } from "lucide-react";
 import "./AdminPortal.css";
+import { isInterCollege } from "../../components/common/EventEnrollment";
 
 const formatDeadline = (val) => {
   if (!val) return "TBD";
@@ -159,6 +160,7 @@ export default function EventsManager() {
     venue: "",
     rules: "",
     registrationStatus: "Open",
+    applicationsEnabled: false,
     eventStatus: "Scheduled"
   };
   const [formData, setFormData] = useState(initialFormState);
@@ -274,6 +276,7 @@ export default function EventsManager() {
       venue: ev.venue || "",
       rules: ev.rules || "",
       registrationStatus: ev.registration_status || ev.status || "Open",
+      applicationsEnabled: Boolean(ev.student_applications_enabled),
       eventStatus: ev.event_status || ev.eventStatus || "Scheduled"
     });
     setModalError("");
@@ -337,6 +340,7 @@ export default function EventsManager() {
         venue: formData.venue.trim() || null,
         rules: formData.rules.trim() || null,
         registration_status: formData.registrationStatus,
+        student_applications_enabled: formData.applicationsEnabled,
         event_status: formData.eventStatus
       };
 
@@ -686,14 +690,15 @@ export default function EventsManager() {
               icon={CalendarDays}
               onClick={() => setActiveCompetitionEvent(row)}
               title={
-                (row.competition_format || row.competitionFormat) === "Measured Performance"
+                isInterCollege(row) ? "Manage NEC squad, host schedule and results"
+                  : (row.competition_format || row.competitionFormat) === "Measured Performance"
                   ? "Manage attempts, measurements and results for this event"
                   : (row.competition_format || row.competitionFormat) === "Timed Race / Heats"
                     ? "Manage heats, rounds and qualifiers for this race"
                     : "Manage fixtures, team matches and results for this event"
               }
             >
-              {(row.competition_format || row.competitionFormat) === "Measured Performance"
+              {isInterCollege(row) ? "Event Workspace" : (row.competition_format || row.competitionFormat) === "Measured Performance"
                 ? "Performances"
                 : (row.competition_format || row.competitionFormat) === "Timed Race / Heats"
                   ? "Heats & Rounds"
@@ -1426,6 +1431,12 @@ export default function EventsManager() {
               />
             </div>
           </div>
+
+          <label>
+            <input type="checkbox" checked={formData.applicationsEnabled}
+              onChange={(e) => setFormData(prev => ({ ...prev, applicationsEnabled: e.target.checked }))} />
+            Accept student applications
+          </label>
 
           {/* Event Status & Registration Status */}
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>

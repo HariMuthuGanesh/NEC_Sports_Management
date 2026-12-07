@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import { apiFetch, matchesApi, eventsApi, eventResultsApi } from '../../services/api/apiServices';
+import { HostSchedule, ManageEventEnrollment, isInterCollege } from '../../components/common/EventEnrollment';
 import { useAuth } from '../../context/AuthContext';
 import Button from '../../components/common/Button';
 import Table from '../../components/common/Table';
@@ -145,7 +146,9 @@ export default function CompetitionWorkspace({ tournamentId, defaultEventId, onC
           const compFmt = evRes.competition_format || evRes.competitionFormat || (evRes.participation_type === 'Individual' ? 'Timed Race / Heats' : 'Team Match');
           const fixReq = evRes.fixture_requirement || evRes.fixtureRequirement || (compFmt === 'Measured Performance' ? 'None' : 'Required');
           
-          if (compFmt === 'Measured Performance' || fixReq === 'None') {
+          if (isInterCollege(evRes)) {
+            setEventTab('results');
+          } else if (compFmt === 'Measured Performance' || fixReq === 'None') {
             setEventTab('performances');
             setFixtureKind('competition');
           } else if (compFmt === 'Timed Race / Heats' || evRes.participation_type === 'Individual') {
@@ -811,6 +814,7 @@ export default function CompetitionWorkspace({ tournamentId, defaultEventId, onC
   const showEntriesView = isEventScoped && eventTab === 'entries';
   const showMatchView = isEventScoped ? eventTab === 'matches' : false;
   const showCompView = isEventScoped ? eventTab === 'competitions' : true;
+  const interEvent = isInterCollege(eventData);
 
   return (
     <section className="nec-comp-workspace">
@@ -900,7 +904,7 @@ export default function CompetitionWorkspace({ tournamentId, defaultEventId, onC
                   Finalize Results
                 </Button>
               )}
-              {eventTab === 'matches' && (
+              {eventTab === 'matches' && !interEvent && (
                 <Button
                   variant="primary"
                   icon={Plus}
@@ -914,7 +918,7 @@ export default function CompetitionWorkspace({ tournamentId, defaultEventId, onC
                   Create Match Fixture
                 </Button>
               )}
-              {eventTab === 'competitions' && (
+              {eventTab === 'competitions' && !interEvent && (
                 <Button
                   variant="primary"
                   icon={Plus}
@@ -958,6 +962,13 @@ export default function CompetitionWorkspace({ tournamentId, defaultEventId, onC
       )}
 
       {/* ── Dynamic Navigation Tabs for Event Workspace ────────── */}
+      {isEventScoped && !selected && interEvent && <HostSchedule url={eventData.host_schedule_url} />}
+      {isEventScoped && !selected && eventData && manager && (
+        <details>
+          <summary>{interEvent ? 'NEC squad and host schedule' : 'Student enrollment'}</summary>
+          <ManageEventEnrollment key={eventData.event_id} event={eventData} onSaved={load} />
+        </details>
+      )}
       {isEventScoped && !selected && (
         <div style={{ display: 'flex', gap: '8px', borderBottom: '2px solid var(--nec-border, #e2e8f0)', paddingBottom: '8px', flexWrap: 'wrap' }}>
           {/* Direct Performance / Attempts Tab */}
@@ -1528,11 +1539,11 @@ export default function CompetitionWorkspace({ tournamentId, defaultEventId, onC
                   </div>
                   <h3 className="nec-comp-empty-title">No Match Fixtures Found</h3>
                   <p className="nec-comp-empty-desc">
-                    {matchStatusFilter === 'All'
+                    {interEvent ? 'Host schedules are shared above when available.' : matchStatusFilter === 'All'
                       ? 'There are currently no team fixtures scheduled for this event. Click "+ Create Fixture" to schedule a match between registered teams.'
                       : `No fixtures with status "${matchStatusFilter}".`}
                   </p>
-                  {manager && matchStatusFilter === 'All' && (
+                  {manager && !interEvent && matchStatusFilter === 'All' && (
                     <Button
                       variant="primary"
                       icon={Plus}
@@ -1643,11 +1654,11 @@ export default function CompetitionWorkspace({ tournamentId, defaultEventId, onC
                   </div>
                   <h3 className="nec-comp-empty-title">No Competitions / Heats Found</h3>
                   <p className="nec-comp-empty-desc">
-                    {statusFilter === 'All'
+                    {interEvent ? 'Host schedules are shared above when available.' : statusFilter === 'All'
                       ? 'There are currently no scheduled heats or competitions. Click "+ Create Fixture" to schedule a new track, field, or athletics event round.'
                       : `No competitions with status "${statusFilter}".`}
                   </p>
-                  {manager && statusFilter === 'All' && (
+                  {manager && !interEvent && statusFilter === 'All' && (
                     <Button
                       variant="primary"
                       icon={Plus}
@@ -2213,7 +2224,7 @@ export default function CompetitionWorkspace({ tournamentId, defaultEventId, onC
                     onChange={(e) => selectEvent(e.target.value)}
                   >
                     <option value="">Select event</option>
-                    {events.map((e) => (
+                    {events.filter((e) => !isInterCollege(e)).map((e) => (
                       <option key={e.event_id || e.id} value={String(e.event_id || e.id).replace('ev_', '')}>
                         {e.name || e.title}
                       </option>

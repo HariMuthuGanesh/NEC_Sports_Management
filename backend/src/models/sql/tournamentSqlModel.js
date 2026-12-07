@@ -401,6 +401,8 @@ export const deleteTournament = async (id) => {
 /**
  * Public Tournament Details View (Read-only, sanitized, no confidential data)
  */
+import { applicationsOpenSql } from '../../services/eventWorkflow.js';
+
 export const getPublicTournamentDetails = async (tournamentId) => {
     const [[tournament]] = await pool.execute(`
         SELECT 
@@ -427,7 +429,7 @@ export const getPublicTournamentDetails = async (tournamentId) => {
         LIMIT 1
     `, [tournamentId]);
 
-    if (!tournament) return null;
+    if (!tournament || !tournament.is_public || tournament.status === 'Draft') return null;
 
     // Events under this tournament
     const [events] = await pool.execute(`
@@ -440,11 +442,16 @@ export const getPublicTournamentDetails = async (tournamentId) => {
             e.format_stage,
             e.fixture_requirement,
             e.event_status,
+            e.student_applications_enabled,
+            (${applicationsOpenSql}) AS applications_open,
+            e.reg_deadline,
+            CASE WHEN t.scope = 'Inter-Collegiate' THEN e.host_schedule_url END AS host_schedule_url,
             s.name AS sport_name,
             s.sport_id,
             e.venue
         FROM events e
         JOIN sports s ON e.sport_id = s.sport_id
+        JOIN tournaments t ON t.tournament_id = e.tournament_id
         WHERE e.tournament_id = ?
         ORDER BY e.name ASC
     `, [tournamentId]);

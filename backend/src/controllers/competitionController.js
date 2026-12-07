@@ -52,11 +52,14 @@ export const listCompetitions = async (req,res,next) => {
     } catch(err) { next(err); }
 };
 
+import { assertIntraFixtures } from '../services/eventWorkflow.js';
+
 export const createCompetition = async (req,res,next) => {
     try {
         const { eventId, categoryId, name, round='Final', entrySize=1, scoring, unit, scheduledTime, venue, rules, competitionFormat } = req.body;
         if (!String(name || '').trim() || String(name).length>120 || !['Time','Distance','Points'].includes(scoring) || !Number.isInteger(Number(entrySize)) || Number(entrySize)<1 || Number(entrySize)>30 || !unit || String(unit).length>20 || !scheduledTime || Number.isNaN(Date.parse(scheduledTime)) || String(round).length>60) fail('Enter valid competition details.');
         
+        await assertIntraFixtures(null, eventId);
         let catId = Number(categoryId);
         if (!catId) {
             const [[defaultCat]] = await pool.execute('SELECT sc.category_id FROM sport_categories sc JOIN events e ON e.sport_id = sc.sport_id WHERE e.event_id = ? ORDER BY sc.sort_order ASC LIMIT 1', [Number(eventId)]);
