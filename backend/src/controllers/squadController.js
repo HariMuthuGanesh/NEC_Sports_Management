@@ -262,11 +262,19 @@ export const removeSquadMember = async (req, res, next) => {
     }
 };
 
+const sportCandidateIds = `
+    SELECT student_id FROM department_squad_members WHERE sport_id = ? AND status = 'Active'
+    UNION SELECT student_id FROM student_sport_interests WHERE sport_id = ? AND interest_status <> 'Inactive'
+    UNION SELECT ee.student_id FROM event_entries ee JOIN events e ON e.event_id = ee.event_id WHERE e.sport_id = ?
+    UNION SELECT tm.student_id FROM team_members tm JOIN teams t ON t.team_id = tm.team_id WHERE t.sport_id = ?
+`;
+const sportCandidateParams = (sportId) => [sportId, sportId, sportId, sportId];
+
 /**
  * GET /api/college-teams/:sportId/suggestions
  * Role check: Admin.
- * Queries all students currently in department_squad_members for sport_id across all departments,
- * left joined with match_attendance for status='Present' on that sport, ordered by present attendance count DESC.
+ * Finds candidates using sport interests, rosters, and event registrations.
+ * Students with recorded participation appear first.
  */
 export const getCollegeTeamSuggestionsV2 = async (req, res, next) => {
     try {
@@ -278,30 +286,22 @@ export const getCollegeTeamSuggestionsV2 = async (req, res, next) => {
             });
         }
 
-        const sql = `
-            SELECT 
-                dsm.student_id,
-                s.student_name AS name,
-                s.register_number,
-                dsm.department_id AS source_department_id,
-                d.name AS source_department_name,
-                d.code AS source_department_code,
-                sp.name AS sport_name,
-                sp.category AS sport_category,
-                sp.sport_type,
-                COUNT(DISTINCT ma.attendance_id) AS attendance_count
-            FROM department_squad_members dsm
-            JOIN students s ON s.student_id = dsm.student_id
-            JOIN departments d ON d.id = dsm.department_id
-            JOIN sports sp ON sp.sport_id = dsm.sport_id
-            LEFT JOIN match_attendance ma ON ma.student_id = dsm.student_id AND ma.status = 'Present'
-              AND ma.match_id IN (SELECT match_id FROM matches WHERE sport_id = ?)
-            WHERE dsm.sport_id = ? AND dsm.status = 'Active'
-            GROUP BY dsm.student_id, s.student_name, s.register_number, dsm.department_id, d.name, d.code, sp.name, sp.category, sp.sport_type
-            ORDER BY attendance_count DESC
-        `;
-
-        const [rows] = await pool.execute(sql, [sportIdNum, sportIdNum]);
+        const [rows] = await pool.execute(`
+            SELECT s.student_id, s.student_name AS name, s.register_number,
+                   d.id AS source_department_id, d.name AS source_department_name, d.code AS source_department_code,
+                   sp.name AS sport_name, sp.category AS sport_category, sp.sport_type,
+                   (SELECT COUNT(*) FROM match_attendance ma JOIN matches m ON m.match_id = ma.match_id
+                    WHERE ma.student_id = s.student_id AND ma.status = 'Present' AND m.sport_id = sp.sport_id) AS attendance_count,
+                   EXISTS (SELECT 1 FROM student_sport_interests i WHERE i.student_id = s.student_id
+                           AND i.sport_id = sp.sport_id AND i.interest_status <> 'Inactive') AS has_interest,
+                   (SELECT COUNT(*) FROM event_entries ee JOIN events e ON e.event_id = ee.event_id
+                    WHERE ee.student_id = s.student_id AND e.sport_id = sp.sport_id) AS event_entries
+            FROM (${sportCandidateIds}) candidates
+            JOIN students s ON s.student_id = candidates.student_id
+            JOIN departments d ON d.id = s.department_id
+            JOIN sports sp ON sp.sport_id = ?
+            ORDER BY attendance_count DESC, event_entries DESC, s.student_name
+        `, [...sportCandidateParams(sportIdNum), sportIdNum]);
         return res.json({ success: true, data: rows });
     } catch (err) {
         next(err);
@@ -317,6 +317,7 @@ export const confirmCollegeTeamV2 = async (req, res, next) => {
     let connection;
     try {
         const sportId = Number(req.params.sportId);
+        const targetTeamId = Number(req.body?.college_team_id) || null;
         const players = Array.isArray(req.body) ? req.body : req.body?.players;
         const customName = typeof req.body?.team_name === 'string' && req.body.team_name.trim()
             ? req.body.team_name.trim()
@@ -330,10 +331,16 @@ export const confirmCollegeTeamV2 = async (req, res, next) => {
         connection = await pool.getConnection();
         await connection.beginTransaction();
         const [eligible] = await connection.execute(
-            `SELECT student_id, department_id FROM department_squad_members WHERE sport_id = ? AND status = 'Active'`, [sportId]);
+            `SELECT s.student_id, s.department_id FROM students s JOIN (
+                ${sportCandidateIds}
+                UNION SELECT ctm.student_id FROM college_team_members ctm
+                      JOIN college_teams ct ON ct.id = ctm.college_team_id
+                      WHERE ct.id = ? AND ct.sport_id = ?
+            ) candidates ON candidates.student_id = s.student_id`,
+            [...sportCandidateParams(sportId), targetTeamId, sportId]);
         if (players.some(p => !eligible.some(e => e.student_id === Number(p.student_id) && e.department_id === Number(p.source_department_id)))) {
             await connection.rollback();
-            return res.status(400).json({ success: false, error: { message: 'Selected students must belong to an active squad for this sport.' } });
+            return res.status(400).json({ success: false, error: { message: 'Selected students must have a recorded interest, roster, or event entry in this sport.' } });
         }
         const seasonYear = new Date().getFullYear();
         let teamName = customName;
@@ -344,13 +351,20 @@ export const confirmCollegeTeamV2 = async (req, res, next) => {
 
         // Reuse existing team for this sport, season, and team name if already created (e.g. re-confirmation), otherwise create new
         const [[existingTeam]] = await connection.execute(
-            'SELECT id FROM college_teams WHERE sport_id = ? AND season_year = ? AND team_name = ? ORDER BY id DESC LIMIT 1',
-            [sportId, seasonYear, teamName]
+            targetTeamId
+                ? 'SELECT id FROM college_teams WHERE id = ? AND sport_id = ? FOR UPDATE'
+                : 'SELECT id FROM college_teams WHERE sport_id = ? AND season_year = ? AND team_name = ? ORDER BY id DESC LIMIT 1 FOR UPDATE',
+            targetTeamId ? [targetTeamId, sportId] : [sportId, seasonYear, teamName]
         );
+        if (targetTeamId && !existingTeam) {
+            await connection.rollback();
+            return res.status(404).json({ success: false, error: { message: 'College team not found for this sport.' } });
+        }
 
         let collegeTeamId;
         if (existingTeam) {
             collegeTeamId = existingTeam.id;
+            if (targetTeamId) await connection.execute('UPDATE college_teams SET team_name = ? WHERE id = ?', [teamName, collegeTeamId]);
             await connection.execute('DELETE FROM college_team_members WHERE college_team_id = ?', [collegeTeamId]);
         } else {
             const [insertRes] = await connection.execute(

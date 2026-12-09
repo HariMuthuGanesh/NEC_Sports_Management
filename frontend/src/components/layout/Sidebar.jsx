@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
-  LayoutDashboard, Trophy, Calendar, Users, Building2, FileText,
+  Trophy, Calendar, Users, Building2, FileText,
   Megaphone, Radio, Image, Award, UserCheck, X, Edit3, Home, Shield, Settings,
   ChevronDown, ChevronLeft, ChevronRight, Sun, Moon, User, LogOut
 } from "lucide-react";
@@ -84,13 +84,11 @@ export default function Sidebar({
     switch (currentUser.role) {
       case ROLES.ADMIN:
         return [
-          { category: t.navOverview, items: [{ id: "admin_dash", label: t.dashboard, icon: LayoutDashboard }] },
           {
             category: t.navSports,
             items: [
               { id: "admin_sports", label: t.sportsCatalog, icon: Trophy },
-              { id: "admin_tournaments", label: t.tournaments, icon: Calendar },
-              { id: "admin_events", label: t.events, icon: Award }
+              { id: "admin_tournaments", label: t.tournaments, icon: Calendar }
             ]
           },
           {

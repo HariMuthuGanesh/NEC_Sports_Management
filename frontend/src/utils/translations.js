@@ -106,7 +106,6 @@ export const TRANSLATIONS = {
     vs: "VS",
 
     // Page Titles & Controls
-    directorsDesk: "Director's Desk",
     activeSports: "Active Sports",
     ongoingEvents: "Ongoing Events",
     registeredAthletes: "Registered Athletes",
@@ -260,7 +259,6 @@ export const TRANSLATIONS = {
     vs: "எதிராக",
 
     // Page Titles & Controls
-    directorsDesk: "இயக்குனர் அலுவலகம்",
     activeSports: "செயலில் உள்ள விளையாட்டுகள்",
     ongoingEvents: "நடைபெறும் நிகழ்வுகள்",
     registeredAthletes: "பதிவுசெய்த வீரர்கள்",
@@ -414,7 +412,6 @@ export const TRANSLATIONS = {
     vs: "बनाम",
 
     // Page Titles & Controls
-    directorsDesk: "निदेशक कार्यालय",
     activeSports: "सक्रिय खेल",
     ongoingEvents: "चल रहे कार्यक्रम",
     registeredAthletes: "पंजीकृत एथलीट",

@@ -65,6 +65,7 @@ export default function MatchesManager() {
   const [date, setDate] = useState(new Date().toISOString().split("T")[0]);
   const [time, setTime] = useState("10:00");
   // Round values must match DB ENUM: League | Quarter-Final | Semi-Final | Final
+  const [poolName, setPoolName] = useState("Pool A");
   const [round, setRound] = useState("League");
 
   useEffect(() => {
@@ -97,12 +98,12 @@ export default function MatchesManager() {
     }
     setError(null);
     Promise.all([
-      matchesApi.getMatches({ includeCompetitions: true }),
+      matchesApi.getMatches({ includeCompetitions: true, scope: "Intramural" }),
       sportsApi.getVenues().catch(err => { console.warn("[MatchesManager] Failed to fetch venues:", err); return []; }),
       teamsApi.getTeams().catch(err => { console.warn("[MatchesManager] Failed to fetch teams:", err); return []; }),
-      tournamentsApi.getTournaments().catch(err => { console.warn("[MatchesManager] Failed to fetch tournaments:", err); return []; }),
+      tournamentsApi.getTournaments({ scope: "Intramural" }).catch(err => { console.warn("[MatchesManager] Failed to fetch tournaments:", err); return []; }),
       sportsApi.getSports().catch(err => { console.warn("[MatchesManager] Failed to fetch sports:", err); return []; }),
-      eventsApi.getEvents().catch(err => { console.warn("[MatchesManager] Failed to fetch events:", err); return []; })
+      eventsApi.getEvents({ scope: "Intramural" }).catch(err => { console.warn("[MatchesManager] Failed to fetch events:", err); return []; })
     ]).then(([mList = [], vList = [], tList = [], tourList = [], spList = [], evList = []]) => {
       const safeMatches = Array.isArray(mList) ? mList : [];
       const safeVenues = Array.isArray(vList) ? vList : [];
@@ -134,21 +135,21 @@ export default function MatchesManager() {
   };
 
   // Approved teams of the selected sport only; pending/disqualified teams cannot be scheduled.
-  const eligibleTeams = teams.filter(t => String(t.sportId ?? t.sport_id) === String(sportId) && t.status === "Approved");
+  const eligibleTeams = teams.filter(t => String(t.sportId ?? t.sport_id) === sportId && t.status === "Approved" && modalEventId && String(t.event_id || t.eventId) === modalEventId);
 
   // Eligible teams for the auto-bracket generator
   const bracketEligibleTeams = teams.filter(t => 
     String(t.sportId ?? t.sport_id) === String(bracketSportId) && 
     t.status === "Approved" &&
     (!bracketTournamentId || !t.tournament_id || String(t.tournament_id) === String(bracketTournamentId)) &&
-    (!bracketEventId || !t.event_id || String(t.event_id) === String(bracketEventId))
+    (!bracketEventId || String(t.event_id || t.eventId) === bracketEventId)
   );
 
   const handleGenerateBracket = async (e) => {
     e.preventDefault();
     setBracketError("");
-    if (!bracketTournamentId || !bracketSportId || !bracketVenueId) {
-      setBracketError("Please select a Tournament, Sport, and Venue.");
+    if (!bracketTournamentId || !bracketEventId || !bracketSportId || !bracketVenueId) {
+      setBracketError("Select a tournament, event, and venue.");
       return;
     }
     if (bracketEligibleTeams.length < 2) {
@@ -195,7 +196,7 @@ export default function MatchesManager() {
     setTeamA(a);
     setTeamB(b);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sportId, isModalOpen]);
+  }, [sportId, modalEventId, isModalOpen]);
 
   const handleSchedule = (e) => {
     e.preventDefault();
@@ -208,8 +209,8 @@ export default function MatchesManager() {
       setScheduleError("Team A and Team B must be different.");
       return;
     }
-    if (!tournamentId) {
-      setScheduleError("Please select a Tournament.");
+    if (!tournamentId || !modalEventId) {
+      setScheduleError("Select a tournament and its event.");
       return;
     }
 
@@ -222,6 +223,7 @@ export default function MatchesManager() {
       date,
       time,
       round,
+      pool: round === "League" ? poolName.trim() : undefined,
       tournament_id: Number(tournamentId)
     }).then(() => {
       setIsModalOpen(false);
@@ -525,13 +527,21 @@ export default function MatchesManager() {
     <div className="nec-portal-page">
       <div className="nec-page-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px" }}>
         <div>
-          <h2 className="nec-page-title">Match Scheduler &amp; Venue Management</h2>
+          <h2 className="nec-page-title">Intra College Match Scheduler</h2>
         </div>
         <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
           <Button variant="secondary" icon={Trophy} onClick={() => setIsBracketModalOpen(true)}>
             Auto-Generate Knockout Bracket
           </Button>
-          <Button variant="primary" icon={Plus} onClick={() => setIsModalOpen(true)}>
+          <Button variant="primary" icon={Plus} onClick={() => {
+            if (filterTournament !== "ALL") {
+              setTournamentId(filterTournament);
+              setModalEventId(filterEvent === "ALL" ? "" : filterEvent);
+              const selectedEvent = events.find(event => String(event.event_id || event.id) === filterEvent);
+              if (selectedEvent) setSportId(String(selectedEvent.sport_id || selectedEvent.sportId));
+            }
+            setIsModalOpen(true);
+          }}>
             Schedule New Match
           </Button>
         </div>
@@ -1321,14 +1331,15 @@ export default function MatchesManager() {
       <Modal
         isOpen={isModalOpen}
         onClose={() => { setIsModalOpen(false); setScheduleError(""); }}
-        title="Schedule Match & Assign Venue"
+        title="Create Intra College Fixture"
         size="lg"
       >
         <form onSubmit={handleSchedule} style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
 
+          <h3 className="nec-fixture-form-section">Tournament and event</h3>
           {/* Tournament: required FK */}
           <div>
-            <label style={{ display: "block", fontSize: "0.85rem", fontWeight: 600, marginBottom: "4px" }}>Tournament *</label>
+            <label style={{ display: "block", fontSize: "0.85rem", fontWeight: 600, marginBottom: "4px" }}>1. Tournament *</label>
             <SearchableSelect
               options={tournaments}
               value={tournamentId}
@@ -1347,11 +1358,13 @@ export default function MatchesManager() {
 
           {/* Event selection */}
           <div>
-            <label style={{ display: "block", fontSize: "0.85rem", fontWeight: 600, marginBottom: "4px" }}>Event</label>
+            <label style={{ display: "block", fontSize: "0.85rem", fontWeight: 600, marginBottom: "4px" }}>2. Event *</label>
             <select
               className="nec-form-input"
               style={{ width: "100%", padding: "8px 10px", fontSize: "0.85rem", borderRadius: "6px" }}
               value={modalEventId}
+              required
+              disabled={!tournamentId}
               onChange={(e) => {
                 const evId = e.target.value;
                 setModalEventId(evId);
@@ -1363,9 +1376,9 @@ export default function MatchesManager() {
                 }
               }}
             >
-              <option value="">-- Direct Sport Match / Select Event --</option>
+              <option value="">Select an event</option>
               {events
-                .filter(ev => !tournamentId || String(ev.tournament_id) === String(tournamentId))
+                .filter(ev => String(ev.tournament_id || ev.tournamentId) === tournamentId && ev.fixture_requirement !== "None")
                 .map(ev => (
                   <option key={ev.event_id || ev.id} value={ev.event_id || ev.id}>
                     {ev.name || ev.title} ({ev.sport_name || ev.sport || "Sport"})
@@ -1374,12 +1387,13 @@ export default function MatchesManager() {
             </select>
           </div>
 
+          <h3 className="nec-fixture-form-section">Fixture details</h3>
           {/* Sport */}
           <div>
             <label style={{ display: "block", fontSize: "0.85rem", fontWeight: 600, marginBottom: "4px" }}>Sport</label>
             <SearchableSelect
-              options={sports}
-              value={sportId}
+              options={sports.filter(sport => String(sport.sport_id || sport.id) === sportId)}
+              value={modalEventId ? sportId : ""}
               onChange={(e) => setSportId(e.target.value)}
               getValue={(sp) => String(sp.sport_id ?? sp.id)}
               getLabel={(sp) => sp.name}
@@ -1399,7 +1413,7 @@ export default function MatchesManager() {
                 getValue={(t) => String(t.team_id ?? t.id)}
                 getLabel={(t) => t.name}
                 getSearchText={(t) => `${t.name} ${t.deptCode || t.dept_code || ""} ${t.sportName || t.sport || ""}`}
-                placeholder={eligibleTeams.length ? "-- Select Team --" : "No approved teams for this sport"}
+                placeholder={eligibleTeams.length ? "-- Select Team --" : "No approved teams for this event"}
                 searchPlaceholder="Search team, dept, or sport..."
                 required
                 renderOption={(t) => (
@@ -1520,12 +1534,19 @@ export default function MatchesManager() {
                 value={round}
                 onChange={(e) => setRound(e.target.value)}
               >
-                {["League", "Quarter-Final", "Semi-Final", "Final"].map(r => (
-                  <option key={r} value={r}>{r}</option>
+                {["League", "Quarter-Final", "Semi-Final", "Third Place", "Final"].map(r => (
+                  <option key={r} value={r}>{r === "League" ? "Group Stage" : r}</option>
                 ))}
               </select>
             </div>
           </div>
+
+          {round === "League" && (
+            <label>Group / Pool
+              <input className="nec-form-input" required maxLength={30} value={poolName}
+                onChange={event => setPoolName(event.target.value)} />
+            </label>
+          )}
 
           {/* Error banner */}
           {scheduleError && (
@@ -1579,10 +1600,12 @@ export default function MatchesManager() {
           {/* Tournament Specific Event (Optional) */}
           <div>
             <label style={{ display: "block", fontSize: "0.85rem", fontWeight: 600, marginBottom: "4px" }}>
-              Event (Optional - link fixtures to specific event)
+              2. Event *
             </label>
             <select
               value={bracketEventId}
+              required
+              disabled={!bracketTournamentId}
               onChange={(e) => {
                 const evId = e.target.value;
                 setBracketEventId(evId);
@@ -1596,9 +1619,9 @@ export default function MatchesManager() {
               className="nec-form-input"
               style={{ width: "100%", padding: "8px 10px", borderRadius: "6px" }}
             >
-              <option value="">-- All Events / Entire Tournament --</option>
+              <option value="">Select an event</option>
               {events
-                .filter(ev => !bracketTournamentId || String(ev.tournament_id || ev.tournamentId) === String(bracketTournamentId))
+                .filter(ev => String(ev.tournament_id || ev.tournamentId) === bracketTournamentId && ev.fixture_requirement !== "None")
                 .map(ev => (
                   <option key={ev.event_id || ev.id} value={String(ev.event_id || ev.id)}>
                     {ev.name || ev.title} ({ev.gender_category || ev.category || "Open"})
@@ -1612,6 +1635,7 @@ export default function MatchesManager() {
             <label style={{ display: "block", fontSize: "0.85rem", fontWeight: 600, marginBottom: "4px" }}>Sport *</label>
             <select
               value={bracketSportId}
+              disabled
               onChange={(e) => setBracketSportId(e.target.value)}
               className="nec-form-input"
               style={{ width: "100%", padding: "8px 10px", borderRadius: "6px" }}

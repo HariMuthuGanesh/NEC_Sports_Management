@@ -1594,3 +1594,5 @@
   align-items: center;
   gap: 8px;
 }
+.nec-fixture-filters { display: flex; flex-wrap: wrap; gap: 12px 24px; }
+.nec-fixture-filters label { display: inline-flex; align-items: center; gap: 8px; }

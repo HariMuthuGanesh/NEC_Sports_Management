@@ -694,37 +694,78 @@ export const getLeaderboard = async (req, res, next) => {
             return res.json({ success: true, data: ranked });
         }
 
-        // Default: Intramural department standings
-        let yearFilter = '';
-        let params = [];
-        if (academicYear && academicYear !== 'ALL') {
-            yearFilter = 'AND (tour.academic_year = ? OR tour.academic_year IS NULL)';
-            params.push(academicYear);
-        }
-
+        const year = academicYear && academicYear !== 'ALL' ? academicYear : null;
+        const params = [year, year];
         const sql = `
-            SELECT 
-                d.id,
-                d.name,
-                d.name AS department,
-                d.code,
-                d.color_code,
-                COUNT(CASE WHEN m.winner_team_id = t.team_id THEN 1 END) AS wins,
-                COUNT(CASE WHEN m.winner_team_id = t.team_id AND m.round = 'Final' THEN 1 END) AS gold,
-                COUNT(CASE WHEN m.winner_team_id != t.team_id AND m.winner_team_id IS NOT NULL AND m.round = 'Final' THEN 1 END) AS silver,
-                COUNT(CASE WHEN m.winner_team_id = t.team_id AND m.round = 'Semi-Final' THEN 1 END) AS bronze,
-                (
-                    COUNT(CASE WHEN m.winner_team_id = t.team_id AND m.round = 'Final' THEN 1 END) * 15 +
-                    COUNT(CASE WHEN m.winner_team_id != t.team_id AND m.winner_team_id IS NOT NULL AND m.round = 'Final' THEN 1 END) * 10 +
-                    COUNT(CASE WHEN m.winner_team_id = t.team_id AND m.round = 'Semi-Final' THEN 1 END) * 5 +
-                    COUNT(CASE WHEN m.winner_team_id = t.team_id THEN 1 END) * 5 + 5
-                ) AS total_points
+            WITH intra_tournaments AS (
+                SELECT tournament_id, is_sports_meet FROM tournaments
+                WHERE COALESCE(scope, 'Intramural') = 'Intramural' AND is_public = 1
+                  AND status NOT IN ('Draft', 'Cancelled')
+                  AND (? IS NULL OR academic_year = ?)
+            ), configured AS (
+                SELECT e.event_id, e.placement_scoring
+                FROM events e JOIN intra_tournaments t ON t.tournament_id = e.tournament_id
+                WHERE t.is_sports_meet = 1 AND e.event_status <> 'Cancelled'
+                  AND JSON_UNQUOTE(JSON_EXTRACT(e.placement_scoring, '$.kind')) = 'Sports Meet'
+            ), legacy AS (
+                SELECT t.department_id,
+                    SUM(m.winner_team_id = t.team_id) AS wins,
+                    SUM(m.winner_team_id = t.team_id AND m.round = 'Final') AS gold,
+                    SUM(m.winner_team_id <> t.team_id AND m.round = 'Final') AS silver,
+                    SUM(m.winner_team_id = t.team_id AND m.round = 'Semi-Final') AS bronze
+                FROM matches m
+                JOIN intra_tournaments tour ON tour.tournament_id = m.tournament_id
+                JOIN teams t ON t.team_id IN (m.team_a_id, m.team_b_id)
+                LEFT JOIN configured c ON c.event_id = m.event_id
+                WHERE m.status = 'Completed' AND m.winner_team_id IS NOT NULL AND c.event_id IS NULL
+                GROUP BY t.department_id
+            ), official AS (
+                SELECT r.event_id, COALESCE(r.department_id, t.department_id, s.department_id) AS department_id, r.\`rank\` AS placement
+                FROM event_results r JOIN configured c ON c.event_id = r.event_id
+                LEFT JOIN teams t ON t.team_id = r.team_id
+                LEFT JOIN students s ON s.student_id = r.student_id
+                WHERE r.is_finalized = 1 AND r.result_status = 'Finished' AND r.\`rank\` BETWEEN 1 AND 3
+            ), final_matches AS (
+                SELECT m.event_id, m.winner_team_id, m.team_a_id, m.team_b_id,
+                    CASE WHEN m.round IN ('Third Place', 'Bronze', 'Third Place Playoff') THEN 3 ELSE 1 END AS placement,
+                    ROW_NUMBER() OVER (
+                        PARTITION BY m.event_id, CASE WHEN m.round IN ('Third Place', 'Bronze', 'Third Place Playoff') THEN 3 ELSE 1 END
+                        ORDER BY m.match_id DESC
+                    ) AS result_number
+                FROM matches m JOIN configured c ON c.event_id = m.event_id
+                JOIN intra_tournaments tour ON tour.tournament_id = m.tournament_id
+                WHERE m.status = 'Completed' AND m.winner_team_id IN (m.team_a_id, m.team_b_id)
+                  AND m.round IN ('Final', 'Championship Final', 'Third Place', 'Bronze', 'Third Place Playoff')
+                  AND NOT EXISTS (SELECT 1 FROM official o WHERE o.event_id = m.event_id)
+            ), placements AS (
+                SELECT event_id, department_id, placement FROM official
+                UNION ALL
+                SELECT f.event_id, t.department_id, f.placement
+                FROM final_matches f JOIN teams t ON t.team_id = f.winner_team_id
+                WHERE f.result_number = 1
+                UNION ALL
+                SELECT f.event_id, t.department_id, 2
+                FROM final_matches f JOIN teams t ON t.team_id = IF(f.winner_team_id = f.team_a_id, f.team_b_id, f.team_a_id)
+                WHERE f.result_number = 1 AND f.placement = 1
+            ), meet AS (
+                SELECT p.department_id, SUM(p.placement = 1) AS gold,
+                       SUM(p.placement = 2) AS silver, SUM(p.placement = 3) AS bronze,
+                       SUM(CAST(JSON_UNQUOTE(JSON_EXTRACT(c.placement_scoring,
+                           CONCAT('$.points[', p.placement - 1, ']'))) AS UNSIGNED)) AS points
+                FROM placements p JOIN configured c ON c.event_id = p.event_id
+                WHERE p.placement <= JSON_LENGTH(JSON_EXTRACT(c.placement_scoring, '$.points'))
+                GROUP BY p.department_id
+            )
+            SELECT d.id, d.name, d.name AS department, d.code, d.color_code,
+                COALESCE(l.wins, 0) AS wins,
+                COALESCE(l.gold, 0) + COALESCE(m.gold, 0) AS gold,
+                COALESCE(l.silver, 0) + COALESCE(m.silver, 0) AS silver,
+                COALESCE(l.bronze, 0) + COALESCE(m.bronze, 0) AS bronze,
+                COALESCE(l.gold * 15 + l.silver * 10 + l.bronze * 5 + l.wins * 5 + 5, 0)
+                    + COALESCE(m.points, 0) AS total_points
             FROM departments d
-            LEFT JOIN teams t ON d.id = t.department_id
-            LEFT JOIN matches m ON (t.team_id = m.team_a_id OR t.team_id = m.team_b_id) AND m.status = 'Completed'
-            LEFT JOIN tournaments tour ON m.tournament_id = tour.tournament_id AND (tour.scope = 'Intramural' OR tour.scope IS NULL)
-            ${yearFilter ? `WHERE 1=1 ${yearFilter}` : ''}
-            GROUP BY d.id, d.name, d.code, d.color_code
+            LEFT JOIN legacy l ON l.department_id = d.id
+            LEFT JOIN meet m ON m.department_id = d.id
             ORDER BY total_points DESC, gold DESC, wins DESC, d.name ASC
         `;
         const [rows] = await pool.execute(sql, params);

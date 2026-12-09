@@ -584,7 +584,8 @@ export const odApi = {
     return apiFetch(`/od${qs ? '?' + qs : ''}`);
   },
   getById: (requestId) => apiFetch(`/od/${requestId}`),
-  approve: (requestId) => apiFetch(`/od/${requestId}/approve`, 'PATCH'),
+  linkEvent: (requestId, eventId) => apiFetch(`/od/${requestId}/event`, 'PATCH', { eventId }),
+  approve: (requestId, eventId) => apiFetch(`/od/${requestId}/approve`, 'PATCH', { eventId }),
   reject: (requestId, reason) => apiFetch(`/od/${requestId}/reject`, 'PATCH', { reason }),
   // Official Signed OD Documents (Sport-wise & Dept-wise Principal approved PDF)
   uploadOfficialDoc: (formData) => apiFetchFull('/od/official-documents/upload', 'POST', formData),
@@ -628,8 +629,8 @@ export const collegeTeamsApi = {
   getCollegeTeamMembers: (teamId) => apiFetch(`/college-teams/${teamId}/members`),
   deleteCollegeTeam: (teamId) => apiFetch(`/college-teams/${teamId}`, "DELETE"),
   getSuggestions: (sportId) => apiFetch(`/college-teams/${sportId}/suggestions`),
-  confirmTeam: (sportId, players, teamName = null) => 
-    apiFetch(`/college-teams/${sportId}/confirm`, "POST", { players, team_name: teamName })
+  confirmTeam: (sportId, players, teamName = null, collegeTeamId = null) =>
+    apiFetch(`/college-teams/${sportId}/confirm`, "POST", { players, team_name: teamName, college_team_id: collegeTeamId })
 };
 
 /* --- Public Stats API --- */

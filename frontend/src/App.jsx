@@ -21,11 +21,9 @@ import PublicGallery from "./pages/public/PublicGallery";
 import PublicAnnouncements from "./pages/public/PublicAnnouncements";
 
 // Admin / Sports Administrator Pages
-import AdminDashboard from "./pages/admin/AdminDashboard";
 import SportsCatalog from "./pages/admin/SportsCatalog";
 import TournamentsManager from "./pages/admin/TournamentsManager";
 import CompetitionLevelsManager from "./pages/admin/CompetitionLevelsManager";
-import EventsManager from "./pages/admin/EventsManager";
 import TeamsManager from "./pages/admin/TeamsManager";
 import MatchesManager from "./pages/admin/MatchesManager";
 import ReportsManager from "./pages/admin/ReportsManager";
@@ -53,12 +51,13 @@ const isAdminLoginPath = () => window.location.pathname.replace(/\/$/, "") === A
 
 function MainApp() {
   const { currentUser } = useAuth();
-  const getDefaultNav = (role) => role === ROLES.ADMIN ? "admin_dash" : "public_home";
+  const getDefaultNav = (role) => role === ROLES.ADMIN ? "admin_tournaments" : "public_home";
 
   const [activeNav, setActiveNavState] = useState(() => {
     if (isAdminLoginPath()) return "login";
     try {
       const savedNav = sessionStorage.getItem("nec_sports_active_nav");
+      if (currentUser?.role === ROLES.ADMIN && ["admin_dash", "admin_events"].includes(savedNav)) return "admin_tournaments";
       if (currentUser?.role === ROLES.ADMIN && savedNav && !["login", "public_od_list"].includes(savedNav)) return savedNav;
     } catch { }
     return getDefaultNav(currentUser?.role);
@@ -102,7 +101,7 @@ function MainApp() {
 
     const isAdminPage = activeNav.startsWith("admin_")
       || ["college_teams", "event_competitions", "notifications", "settings"].includes(activeNav);
-    if (!isAdminPage) setActiveNav("admin_dash");
+    if (!isAdminPage) setActiveNav("admin_tournaments");
   }, [currentUser?.role, activeNav]);
 
   const renderContent = () => {
@@ -146,18 +145,14 @@ function MainApp() {
             <CollegeTeamBuilder />
           </ProtectedRoute>
         );
-      case "admin_dash":
-        return (
-          <ProtectedRoute allowedRoles={[ROLES.ADMIN]} onRedirectPublic={redirectNav}>
-            <AdminDashboard onNavigate={(nav) => setActiveNav(nav)} />
-          </ProtectedRoute>
-        );
       case "admin_sports":
         return (
           <ProtectedRoute allowedRoles={[ROLES.ADMIN]} onRedirectPublic={redirectNav}>
             <SportsCatalog />
           </ProtectedRoute>
         );
+      case "admin_dash":
+      case "admin_events":
       case "admin_tournaments":
         return (
           <ProtectedRoute allowedRoles={[ROLES.ADMIN]} onRedirectPublic={redirectNav}>
@@ -168,12 +163,6 @@ function MainApp() {
         return (
           <ProtectedRoute allowedRoles={[ROLES.ADMIN]} onRedirectPublic={redirectNav}>
             <CompetitionLevelsManager />
-          </ProtectedRoute>
-        );
-      case "admin_events":
-        return (
-          <ProtectedRoute allowedRoles={[ROLES.ADMIN]} onRedirectPublic={redirectNav}>
-            <EventsManager />
           </ProtectedRoute>
         );
       case "admin_teams":

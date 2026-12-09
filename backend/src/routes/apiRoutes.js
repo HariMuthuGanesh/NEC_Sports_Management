@@ -105,6 +105,7 @@ import {
     getMyOdRequestsController,
     getMatchOdStatusController,
     approveOdController,
+    linkOdEventController,
     rejectOdController,
     bulkApproveMatchOdController,
     getOdRequestController
@@ -481,6 +482,7 @@ router.get('/od', protect, authorize('Admin', 'Coordinator', 'Sports President')
 // Admin/Coordinator: get single OD request by ID
 router.get('/od/:requestId', protect, authorize('Admin', 'Coordinator'), getOdRequestController);
 // Admin: approve / reject
+router.patch('/od/:requestId/event', protect, authorize('Admin'), linkOdEventController);
 router.patch('/od/:requestId/approve', protect, authorize('Admin'), approveOdController);
 router.patch('/od/:requestId/reject', protect, authorize('Admin'), rejectOdController);
 

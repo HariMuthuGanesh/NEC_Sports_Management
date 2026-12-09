@@ -415,6 +415,10 @@ export const updateEventSql = async (id, eventData) => {
     }
 
     const tournamentId = (eventData.tournament_id || eventData.tournamentId) ? Number(eventData.tournament_id || eventData.tournamentId) : current.tournament_id;
+    if (Number(tournamentId) !== Number(current.tournament_id)) {
+        const [[linkedOd]] = await pool.execute('SELECT request_id FROM od_requests WHERE event_id = ? LIMIT 1', [id]);
+        if (linkedOd) throw Object.assign(new Error('This event has OD records in its tournament and cannot be moved.'), { statusCode: 409 });
+    }
     const sportId = (eventData.sport_id || eventData.sportId) ? Number(eventData.sport_id || eventData.sportId) : current.sport_id;
 
     if (sportId && sportId !== current.sport_id) {

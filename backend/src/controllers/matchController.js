@@ -61,7 +61,7 @@ export const createMatch = async (req, res, next) => {
         let teamRows = [];
         if (teamIdsToValidate.length > 0) {
             const [rows] = await pool.execute(
-                `SELECT team_id, sport_id, tournament_id, status, name, department_id FROM teams WHERE team_id IN (${teamIdsToValidate.map(() => '?').join(',')})`,
+                `SELECT team_id, sport_id, tournament_id, event_id, status, name, department_id FROM teams WHERE team_id IN (${teamIdsToValidate.map(() => '?').join(',')})`,
                 teamIdsToValidate
             );
             teamRows = rows;
@@ -72,12 +72,16 @@ export const createMatch = async (req, res, next) => {
 
         const sportIdNum = Number(sport_id) || (teamRows[0]?.sport_id ? Number(teamRows[0].sport_id) : null);
         const eventId = req.body.event_id || req.body.eventId;
-        await assertIntraFixtures(tournament_id, eventId);
+        if (!tournament_id || !eventId) {
+            return res.status(400).json({ success: false, error: { message: 'Select a tournament and event for this fixture.' } });
+        }
+        await assertIntraFixtures(tournament_id, eventId, sportIdNum);
         for (const linkedTournamentId of new Set(teamRows.map(team => team.tournament_id).filter(Boolean))) {
             if (Number(tournament_id) !== linkedTournamentId) await assertIntraFixtures(linkedTournamentId);
         }
         for (const t of teamRows) {
             if (tournament_id && Number(t.tournament_id) !== Number(tournament_id)) return res.status(400).json({ success: false, error: { message: 'Both teams must be registered in this tournament.' } });
+            if (Number(t.event_id) !== Number(eventId)) return res.status(400).json({ success: false, error: { message: 'Both teams must be registered for the selected event.' } });
             if (t.status !== 'Approved') {
                 return res.status(400).json({ success: false, error: { code: 'TEAM_NOT_APPROVED', message: `Team "${t.name}" is not approved yet.` } });
             }
@@ -363,15 +367,15 @@ export const generateBracketFixtures = async (req, res, next) => {
             team_ids = []
         } = req.body;
 
-        if (!tournament_id || !sport_id) {
-            return res.status(400).json({ success: false, error: { message: 'tournament_id and sport_id are required.' } });
+        if (!tournament_id || !event_id || !sport_id) {
+            return res.status(400).json({ success: false, error: { message: 'Tournament, event, and sport are required.' } });
         }
         if (!date) {
             return res.status(400).json({ success: false, error: { message: 'A start date is required.' } });
         }
 
         // Fetch eligible approved teams
-        await assertIntraFixtures(tournament_id, event_id);
+        await assertIntraFixtures(tournament_id, event_id, sport_id);
         let teamsToBracket = [];
         if (Array.isArray(team_ids) && team_ids.length >= 2) {
             const [rows] = await pool.execute(

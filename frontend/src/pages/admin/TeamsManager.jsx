@@ -228,8 +228,18 @@ export default function TeamsManager() {
     }
   };
 
+  const [approvalNotice, setApprovalNotice] = useState("");
+
   const handleUpdateStatus = (teamId, status, rejectionReason = null) => {
-    teamsApi.updateTeamStatus(teamId, status, rejectionReason).then(() => {
+    setApprovalNotice("");
+    teamsApi.updateTeamStatus(teamId, status, rejectionReason).then(result => {
+      if (status === "Approved") {
+        const delivery = result?.delivery;
+        if (result?.alreadyApproved) setApprovalNotice("This team was already approved.");
+        else if (delivery?.reason === "EMAIL_NOT_CONFIGURED") setApprovalNotice("Team approved. Configure SMTP to send approval emails.");
+        else if (delivery && !delivery.success) setApprovalNotice("Team approved. Email delivery was incomplete.");
+        else setApprovalNotice(delivery?.sentCount ? `Team approved. Email sent to ${delivery.sentCount} students.` : "Team approved. No email recipients were available.");
+      }
       loadTeams();
       setRejectingTeamId(null);
       setRejectionReasonText("");
@@ -620,6 +630,7 @@ export default function TeamsManager() {
 
   return (
     <div className="nec-portal-page">
+      {approvalNotice && <p className="nec-admin-notice" role="status">{approvalNotice}</p>}
       <div className="nec-page-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: "12px" }}>
         <div>
           <h1 className="nec-page-title" style={{ fontSize: "1.75rem" }}>Team Approvals &amp; Catalog</h1>

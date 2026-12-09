@@ -223,7 +223,9 @@ export default function PublicLeaderboard() {
             Athletic Standings & Championship Rankings
           </h2>
           <p className="nec-page-desc" style={{ margin: 0 }}>
-            Official institutional points tally, medal standings, and performance rankings across campus tournaments.
+            {scope === "Intramural"
+              ? "Department rankings include finalized Sports Meet placement points and points from completed matches in other Intra College events."
+              : "Institution rankings are based on completed Inter College matches."}
           </p>
         </div>
 

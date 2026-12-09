@@ -505,3 +505,7 @@
   color: #fca5a5;
   border-color: rgba(248, 113, 113, 0.35);
 }
+
+.nec-admin-notice { background: var(--nec-surface-raised); border: 1px solid var(--nec-border); border-radius: 8px; padding: 10px 14px; }
+
+.nec-fixture-form-section { color: var(--nec-text-main); font-size: .95rem; margin: 6px 0 0; }

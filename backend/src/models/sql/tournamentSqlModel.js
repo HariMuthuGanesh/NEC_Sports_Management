@@ -1,5 +1,23 @@
 import pool from '../../config/db.js';
 
+const mapProgress = (t) => {
+    if (!t) return null;
+    const totalEvents = Number(t.total_events || 0);
+    const completedEvents = Number(t.completed_events || 0);
+    const totalComps = Number(t.total_competitions || 0);
+    const completedComps = Number(t.completed_competitions || 0);
+    let progress = 0;
+    if (totalEvents > 0) {
+        progress = Math.round((completedEvents / totalEvents) * 100);
+    } else if (totalComps > 0) {
+        progress = Math.round((completedComps / totalComps) * 100);
+    }
+    return {
+        ...t,
+        progress: Math.min(100, Math.max(0, progress))
+    };
+};
+
 export const getAllTournaments = async (options = {}) => {
     const {
         search = '',
@@ -84,6 +102,7 @@ export const getAllTournaments = async (options = {}) => {
             t.academic_year,
             t.academic_year AS academicYear,
             COALESCE(t.scope, 'Intramural') AS scope,
+            t.is_sports_meet,
             COALESCE(t.scope, 'Intramural') AS tournament_scope,
             t.tier,
             t.tier AS eventCategory,
@@ -125,24 +144,6 @@ export const getAllTournaments = async (options = {}) => {
     `;
     const [rows] = await pool.execute(sql, params);
 
-    const mapProgress = (t) => {
-        if (!t) return null;
-        const totalEvents = Number(t.total_events || 0);
-        const completedEvents = Number(t.completed_events || 0);
-        const totalComps = Number(t.total_competitions || 0);
-        const completedComps = Number(t.completed_competitions || 0);
-        let progress = 0;
-        if (totalEvents > 0) {
-            progress = Math.round((completedEvents / totalEvents) * 100);
-        } else if (totalComps > 0) {
-            progress = Math.round((completedComps / totalComps) * 100);
-        }
-        return {
-            ...t,
-            progress: Math.min(100, Math.max(0, progress))
-        };
-    };
-
     const mappedRows = rows.map(mapProgress);
 
     if (page && limit) {
@@ -167,6 +168,7 @@ export const getTournamentById = async (id) => {
             t.academic_year,
             t.academic_year AS academicYear,
             COALESCE(t.scope, 'Intramural') AS scope,
+            t.is_sports_meet,
             COALESCE(t.scope, 'Intramural') AS tournament_scope,
             t.tier,
             t.tier AS eventCategory,
@@ -260,8 +262,8 @@ export const createTournament = async (data) => {
     const rules = data.rules ? String(data.rules).trim() : null;
 
     const sql = `
-        INSERT INTO tournaments (name, academic_year, tier, scope, competition_level_id, start_date, end_date, status, organizer, venue, description, rules, is_public, is_featured)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO tournaments (name, academic_year, tier, scope, competition_level_id, start_date, end_date, status, organizer, venue, description, rules, is_public, is_featured, is_sports_meet)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `;
     const [result] = await pool.execute(sql, [
         title,
@@ -277,7 +279,8 @@ export const createTournament = async (data) => {
         description,
         rules,
         isPublic,
-        isFeatured
+        isFeatured,
+        scope === 'Intramural' && data.is_sports_meet === true
     ]);
     return result.insertId;
 };
@@ -342,7 +345,7 @@ export const updateTournament = async (id, data) => {
     const sql = `
         UPDATE tournaments
         SET name = ?, academic_year = ?, tier = ?, scope = ?, competition_level_id = ?, start_date = ?, end_date = ?,
-            status = ?, organizer = ?, venue = ?, description = ?, rules = ?, is_public = ?, is_featured = ?
+            status = ?, organizer = ?, venue = ?, description = ?, rules = ?, is_public = ?, is_featured = ?, is_sports_meet = ?
         WHERE tournament_id = ?
     `;
     const [result] = await pool.execute(sql, [
@@ -360,6 +363,7 @@ export const updateTournament = async (id, data) => {
         rules,
         isPublic,
         isFeatured,
+        scope !== 'Inter-Collegiate' && (data.is_sports_meet === undefined ? Boolean(current.is_sports_meet) : data.is_sports_meet === true),
         id
     ]);
     return result.affectedRows > 0;
@@ -411,6 +415,7 @@ export const getPublicTournamentDetails = async (tournamentId) => {
             t.name,
             t.academic_year,
             COALESCE(t.scope, 'Intramural') AS scope,
+            t.is_sports_meet,
             COALESCE(t.scope, 'Intramural') AS tournament_scope,
             t.tier,
             cl.name AS level_name,

@@ -422,3 +422,6 @@
   align-items: center;
   gap: 8px;
 }
+
+.nec-candidate-evidence { color: var(--nec-text-muted); font-size: .78rem; }
+.nec-candidate-evidence:empty { display: none; }

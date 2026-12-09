@@ -60,6 +60,7 @@ export default function CollegeTeamBuilder() {
   const [builderEventId, setBuilderEventId] = useState("");
   const [builderScope, setBuilderScope] = useState("College"); // "College" | "Department"
   const [builderDeptId, setBuilderDeptId] = useState("");
+  const [editingCollegeTeamId, setEditingCollegeTeamId] = useState(null);
   const [selectedSportId, setSelectedSportId] = useState("");
   const [customTeamName, setCustomTeamName] = useState("");
   const [suggestions, setSuggestions] = useState([]);
@@ -313,6 +314,7 @@ export default function CollegeTeamBuilder() {
 
   // ── College Team Builder Logic ──────────────────────────────────────────
   const handleSportSelect = async (sportId) => {
+    setEditingCollegeTeamId(null);
     setSelectedSportId(sportId);
     setSuggestions([]);
     setSelectedPlayersMap({});
@@ -336,12 +338,47 @@ export default function CollegeTeamBuilder() {
       // Default all suggested candidate players as checked
       const initialMap = {};
       list.forEach((p) => {
-        initialMap[p.student_id] = true;
+        initialMap[p.student_id] = false;
       });
       setSelectedPlayersMap(initialMap);
     } catch (err) {
       console.error(err);
       setBuilderError(err.message || "Failed to fetch candidate squad suggestions.");
+    } finally {
+      setFetchingSuggestions(false);
+    }
+  };
+
+  const handleEditCollegeSquad = async (team) => {
+    const teamId = team.college_team_id || team.id;
+    const sportId = String(team.sport_id);
+    setBuilderScope("College");
+    setActiveTab("builder");
+    setSelectedSportId(sportId);
+    setEditingCollegeTeamId(teamId);
+    setCustomTeamName(team.team_name);
+    setBuilderSearch("");
+    setBuilderDeptFilter("ALL");
+    setBuilderPage(1);
+    setBuilderError(null);
+    setBuilderSuccess(null);
+    setFetchingSuggestions(true);
+    setSuggestions([]);
+    setSelectedPlayersMap({});
+    try {
+      const [candidates, members] = await Promise.all([
+        collegeTeamsApi.getSuggestions(sportId), collegeTeamsApi.getCollegeTeamMembers(teamId)
+      ]);
+      const pool = new Map((candidates || []).map(student => [student.student_id, student]));
+      for (const member of members || []) {
+        if (!pool.has(member.student_id)) pool.set(member.student_id, {
+          ...member, source_department_name: member.department_name, source_department_code: member.department_code
+        });
+      }
+      setSuggestions([...pool.values()]);
+      setSelectedPlayersMap(Object.fromEntries((members || []).map(member => [member.student_id, true])));
+    } catch (error) {
+      setBuilderError(error.message);
     } finally {
       setFetchingSuggestions(false);
     }
@@ -411,11 +448,13 @@ export default function CollegeTeamBuilder() {
         const res = await collegeTeamsApi.confirmTeam(
           Number(selectedSportId),
           selectedPlayers,
-          customTeamName.trim() || null
+          customTeamName.trim() || null,
+          editingCollegeTeamId
         );
         
         const newTeamId = res?.college_team_id || res?.data?.college_team_id;
         setJustAddedTeamId(newTeamId);
+        setEditingCollegeTeamId(null);
 
         // Reload college teams list so newly added team is immediately present
         const collegeData = await collegeTeamsApi.getCollegeTeams();
@@ -725,6 +764,7 @@ export default function CollegeTeamBuilder() {
                                 >
                                   Squad
                                 </Button>
+                                <Button variant="outline" size="sm" onClick={() => handleEditCollegeSquad(ct)}>Edit roster</Button>
                                 <Button
                                   variant="danger"
                                   size="sm"
@@ -1425,6 +1465,7 @@ export default function CollegeTeamBuilder() {
             {/* Candidates Listing */}
             {selectedSportId ? (
               <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+                {editingCollegeTeamId && <h3 style={{ margin: 0 }}>Edit college team roster</h3>}
                 {/* Candidates Search & Dept Filter */}
                 <div className="nec-ct-toolbar-card">
                   <div className="nec-ct-toolbar-row">
@@ -1555,6 +1596,11 @@ export default function CollegeTeamBuilder() {
                                   <strong style={{ fontSize: "0.92rem", color: "var(--nec-text-main, #0f172a)" }}>
                                     {p.name}
                                   </strong>
+                                  <div className="nec-candidate-evidence">
+                                    {p.has_interest ? "Recorded interest" : ""}
+                                    {p.has_interest && p.event_entries ? " ? " : ""}
+                                    {p.event_entries ? `${p.event_entries} event entries` : ""}
+                                  </div>
                                 </td>
                                 <td>
                                   <span style={{ fontSize: "0.86rem", color: "var(--nec-text-muted, #64748b)" }}>
@@ -1643,7 +1689,7 @@ export default function CollegeTeamBuilder() {
                   Choose a Sport to Begin Team Assembly
                 </h3>
                 <p style={{ margin: 0, fontSize: "0.88rem", color: "var(--nec-text-muted, #64748b)" }}>
-                  Select a sport discipline above to view candidate athletes suggested from department squads.
+                  Select a sport to find students with recorded interests, roster membership, or event participation.
                 </p>
               </div>
             )}

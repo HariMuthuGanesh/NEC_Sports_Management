@@ -56,6 +56,7 @@ const getInitialTournamentForm = () => {
     levelId: "",
     tier: "Intramural",
     scope: "Intramural",
+    isSportsMeet: false,
     startDate: now.toISOString().split("T")[0],
     endDate: nextWeek.toISOString().split("T")[0],
     organizer: "Physical Education Department & Sports Directorate",
@@ -78,7 +79,7 @@ export default function TournamentsManager() {
 
   // Search, Filter & Sort States
   const [searchQuery, setSearchQuery] = useState("");
-  const [scopeFilter, setScopeFilter] = useState("ALL");
+  const [scopeFilter, setScopeFilter] = useState("Intramural");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [levelFilter, setLevelFilter] = useState("ALL");
   const [yearFilter, setYearFilter] = useState("ALL");
@@ -230,7 +231,8 @@ export default function TournamentsManager() {
       ...getInitialTournamentForm(),
       levelId: defaultLevel ? String(defaultLevel.id) : "",
       tier: defaultLevel ? defaultLevel.name : "Intra College",
-      scope: "Intramural"
+      scope: scopeFilter,
+      isSportsMeet: false
     });
     setModalError("");
     setIsCreateModalOpen(true);
@@ -245,6 +247,7 @@ export default function TournamentsManager() {
       levelId: tour.competition_level_id || tour.levelId ? String(tour.competition_level_id || tour.levelId) : "",
       tier: tour.tier || tour.eventCategory || "Intra College",
       scope: tour.scope || "Intramural",
+      isSportsMeet: Boolean(tour.is_sports_meet),
       startDate: tour.startDate ? tour.startDate.split("T")[0] : (tour.start_date ? tour.start_date.split("T")[0] : ""),
       endDate: tour.endDate ? tour.endDate.split("T")[0] : (tour.end_date ? tour.end_date.split("T")[0] : ""),
       organizer: tour.organizer || "Physical Education Department & Sports Directorate",
@@ -282,6 +285,7 @@ export default function TournamentsManager() {
         competition_level_id: tournamentForm.levelId ? Number(tournamentForm.levelId) : null,
         tier: tournamentForm.tier,
         scope: tournamentForm.scope || "Intramural",
+        is_sports_meet: tournamentForm.scope === "Intramural" && Boolean(tournamentForm.isSportsMeet),
         start_date: tournamentForm.startDate,
         startDate: tournamentForm.startDate,
         end_date: tournamentForm.endDate || null,
@@ -305,6 +309,7 @@ export default function TournamentsManager() {
         const created = await tournamentsApi.createTournament(payload);
         toast.success(`Tournament "${tournamentForm.title}" created successfully.`);
         setIsCreateModalOpen(false);
+        setScopeFilter(tournamentForm.scope || "Intramural");
         if (created?.tournament_id || created?.id) {
           // Open newly created tournament workspace directly
           setSelectedTournament(created);
@@ -407,6 +412,7 @@ export default function TournamentsManager() {
     const firstSport = sports[0];
     setEventForm({
       ...initialEventForm,
+      placementScoring: selectedTournament?.is_sports_meet ? { kind: "Sports Meet" } : null,
       ...deriveFormatSuggestion(firstSport?.name, "", firstSport?.sport_type),
       sportId: firstSport ? String(firstSport.sport_id) : "",
       participationType: /\bchess\b/i.test(firstSport?.name || "") ? "Individual" : (firstSport?.sport_type === "Both" ? "Team" : (firstSport?.sport_type || "Team")),
@@ -432,7 +438,7 @@ export default function TournamentsManager() {
     }
     setEventForm({
       name: ev.name || ev.title || "",
-      placementScoring: ev.placement_scoring || { kind: "Other" },
+      placementScoring: ev.placement_scoring || { kind: selectedTournament?.is_sports_meet ? "Sports Meet" : "Other" },
       competitionFormat: ev.competition_format,
       formatStage: ev.format_stage,
       fixtureRequirement: ev.fixture_requirement,
@@ -745,6 +751,7 @@ export default function TournamentsManager() {
                 <Badge status="info">
                   {selectedTournament.level_name || formatScope(selectedTournament.scope || selectedTournament.tier)}
                 </Badge>
+                {Boolean(selectedTournament.is_sports_meet) && <Badge status="info">Sports Meet</Badge>}
                 <Badge status={
                   selectedTournament.status === "Ongoing" ? "live" : 
                   selectedTournament.status === "Completed" ? "success" : 
@@ -1216,6 +1223,18 @@ export default function TournamentsManager() {
               </select>
             </label>
 
+            {eventForm.fixtureRequirement !== "None" && (
+              <label>
+                Fixture format
+                <select className="nec-form-input" value={eventForm.formatStage || "Knockout"}
+                  onChange={event => setEventForm(previous => ({ ...previous, formatStage: event.target.value }))}>
+                  {["Knockout", "Group Stage", "Round Robin / League", "Qualification + Final", "Direct Final"].map(stage =>
+                    <option key={stage} value={stage}>{stage}</option>
+                  )}
+                </select>
+              </label>
+            )}
+
             <p>Competition scope: {selectedTournament?.scope === "Inter-Collegiate" ? "Inter College" : "Intra College"}</p>
             <EventPlacementFields scope={selectedTournament?.scope || "Intramural"} value={eventForm.placementScoring}
               onChange={value => setEventForm(prev => ({ ...prev, placementScoring: value }))} />
@@ -1428,7 +1447,7 @@ export default function TournamentsManager() {
               )}
               {!linkEventsLoading && availableEventsToLink.length === 0 && (
                 <p style={{ margin: "6px 0 0 0", fontSize: "0.8rem", color: "var(--nec-text-muted)" }}>
-                  No other events available to link. You can create one from the Events page or using the New Event button.
+                  No other events available to link. Use New Event to create an event in this tournament.
                 </p>
               )}
             </div>
@@ -1557,17 +1576,15 @@ export default function TournamentsManager() {
           ))}
         </select>
 
-        {/* Scope Filter (Intra College / Inter College) */}
-        <select
-          className="nec-table-search-input"
-          style={{ width: "auto", margin: 0, padding: "6px 12px" }}
-          value={scopeFilter}
-          onChange={(e) => { setScopeFilter(e.target.value); setCurrentPage(1); }}
-        >
-          <option value="ALL">All Scopes (Intra &amp; Inter)</option>
-          <option value="Intramural">Intra College</option>
-          <option value="Inter-Collegiate">Inter College</option>
-        </select>
+        <div role="group" aria-label="Tournament category" className="nec-tournament-scope-buttons">
+          {[["Intramural", "Intra College"], ["Inter-Collegiate", "Inter College"]].map(([value, label]) => (
+            <Button key={value} aria-pressed={scopeFilter === value}
+              variant={scopeFilter === value ? "primary" : "outline"}
+              onClick={() => { setScopeFilter(value); setCurrentPage(1); }}>
+              {label}
+            </Button>
+          ))}
+        </div>
 
         {/* Status Filter */}
         <select
@@ -1598,11 +1615,11 @@ export default function TournamentsManager() {
           <option value="year_desc">Academic Year (Desc)</option>
         </select>
 
-        {(searchQuery || scopeFilter !== "ALL" || statusFilter !== "ALL" || levelFilter !== "ALL" || yearFilter !== "ALL") && (
+        {(searchQuery || statusFilter !== "ALL" || levelFilter !== "ALL" || yearFilter !== "ALL") && (
           <Button 
             variant="ghost" 
             size="sm" 
-            onClick={() => { setSearchQuery(""); setScopeFilter("ALL"); setStatusFilter("ALL"); setLevelFilter("ALL"); setYearFilter("ALL"); setSortBy("date_desc"); }}
+            onClick={() => { setSearchQuery(""); setStatusFilter("ALL"); setLevelFilter("ALL"); setYearFilter("ALL"); setSortBy("date_desc"); }}
           >
             Clear Filters
           </Button>
@@ -1654,6 +1671,7 @@ export default function TournamentsManager() {
                         <Badge status="info">
                           {t.level_name || formatScope(t.scope || t.tier)}
                         </Badge>
+                        {Boolean(t.is_sports_meet) && <Badge status="info">Sports Meet</Badge>}
                         <Badge status={badgeStatus}>
                           {status}
                         </Badge>
@@ -1816,11 +1834,18 @@ export default function TournamentsManager() {
                 className="nec-table-search-input"
                 style={{ width: "100%", margin: 0 }}
                 value={tournamentForm.scope || "Intramural"}
-                onChange={(e) => setTournamentForm(prev => ({ ...prev, scope: e.target.value }))}
+                onChange={(e) => setTournamentForm(prev => ({ ...prev, scope: e.target.value, isSportsMeet: false }))}
               >
                 <option value="Intramural">Intra College (Within NEC)</option>
                 <option value="Inter-Collegiate">Inter College (Between Institutions)</option>
               </select>
+              {tournamentForm.scope === "Intramural" && (
+                <label className="nec-sports-meet-option">
+                  <input type="checkbox" checked={Boolean(tournamentForm.isSportsMeet)}
+                    onChange={event => setTournamentForm(previous => ({ ...previous, isSportsMeet: event.target.checked }))} />
+                  Sports Meet (award event placement points in the public leaderboard)
+                </label>
+              )}
             </div>
           </div>
 

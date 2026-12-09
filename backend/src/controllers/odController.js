@@ -77,6 +77,30 @@ export const getMatchOdStatusController = async (req, res, next) => {
     }
 };
 
+export const linkOdEventController = async (req, res, next) => {
+    try {
+        const requestId = Number(req.params.requestId);
+        const eventId = Number(req.body?.eventId);
+        if (![requestId, eventId].every(id => Number.isSafeInteger(id) && id > 0)) {
+            return res.status(400).json({ success: false, error: { message: 'Select a valid OD request and tournament event.' } });
+        }
+        const [result] = await pool.execute(`
+            UPDATE od_requests o
+            JOIN events e ON e.event_id = ? AND e.tournament_id = o.tournament_id
+            LEFT JOIN matches m ON m.match_id = o.match_id
+            SET o.event_id = e.event_id
+            WHERE o.request_id = ? AND o.event_id IS NULL
+              AND (m.event_id IS NULL OR m.event_id = e.event_id)
+        `, [eventId, requestId]);
+        if (!result.affectedRows) {
+            return res.status(409).json({ success: false, error: { message: 'The request already has an event or the selection does not match its tournament or fixture.' } });
+        }
+        return res.json({ success: true, data: { eventId } });
+    } catch (error) {
+        next(error);
+    }
+};
+
 export const approveOdController = async (req, res, next) => {
     try {
         const requestId = Number(req.params.requestId);
@@ -88,11 +112,16 @@ export const approveOdController = async (req, res, next) => {
             WHERE o.request_id = ?
         `, [requestId]);
         
-        const success = await approveOdRequest(requestId, req.user.id);
+        const rawEventId = req.body?.eventId;
+        const eventId = rawEventId == null ? null : Number(rawEventId);
+        if (eventId !== null && (!Number.isSafeInteger(eventId) || eventId < 1)) {
+            return res.status(400).json({ success: false, error: { message: 'Select a valid tournament event.' } });
+        }
+        const success = await approveOdRequest(requestId, req.user.id, eventId);
         if (!success) {
             return res.status(404).json({
                 success: false,
-                error: { message: 'OD request not found or already processed.' }
+                error: { message: 'Select an event in this tournament for a pending OD request.' }
             });
         }
         

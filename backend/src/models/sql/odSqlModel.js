@@ -10,7 +10,7 @@ import pool from '../../config/db.js';
 export const createOdForMatch = async (matchId, requestedByUserId, departmentId = null) => {
     // Get match details
     const [[match]] = await pool.execute(
-        `SELECT m.match_id, m.scheduled_time, m.tournament_id, m.team_a_id, m.team_b_id,
+        `SELECT m.match_id, m.scheduled_time, m.tournament_id, m.event_id, m.team_a_id, m.team_b_id,
                 t.name AS tournament_name, s.name AS sport_name
          FROM matches m
          JOIN tournaments t ON m.tournament_id = t.tournament_id
@@ -18,7 +18,8 @@ export const createOdForMatch = async (matchId, requestedByUserId, departmentId 
          WHERE m.match_id = ?`,
         [matchId]
     );
-    if (!match) throw new Error('Match not found.');
+    if (!match) throw Object.assign(new Error('Match not found.'), { statusCode: 404 });
+    if (!match.event_id) throw Object.assign(new Error('Only fixtures linked to a tournament event can generate OD requests.'), { statusCode: 400 });
 
     const matchDate = match.scheduled_time
         ? new Date(match.scheduled_time).toISOString().split('T')[0]
@@ -54,11 +55,12 @@ export const createOdForMatch = async (matchId, requestedByUserId, departmentId 
         }
         await pool.execute(
             `INSERT INTO od_requests
-                (student_id, tournament_id, match_id, from_date, to_date, total_days, reason, approval_status)
-             VALUES (?, ?, ?, ?, ?, 1, ?, 'Pending')`,
+                (student_id, tournament_id, event_id, match_id, from_date, to_date, total_days, reason, approval_status)
+             VALUES (?, ?, ?, ?, ?, ?, 1, ?, 'Pending')`,
             [
                 player.student_id,
                 match.tournament_id,
+                match.event_id,
                 matchId,
                 matchDate,
                 matchDate,
@@ -110,6 +112,8 @@ export const getOdRequests = async ({ status, tournamentId, departmentId, query 
             o.tournament_id,
             t.name  AS tournament_name,
             o.match_id,
+            o.event_id,
+            e.name AS event_name,
             m.scheduled_time AS match_date,
             sp.name AS sport_name,
             o.from_date,
@@ -127,7 +131,8 @@ export const getOdRequests = async ({ status, tournamentId, departmentId, query 
          LEFT JOIN departments d ON s.department_id = d.id
          JOIN tournaments t ON o.tournament_id = t.tournament_id
          LEFT JOIN matches m   ON o.match_id     = m.match_id
-         LEFT JOIN sports sp   ON m.sport_id     = sp.sport_id
+         LEFT JOIN events e ON e.event_id = o.event_id
+         LEFT JOIN sports sp ON COALESCE(e.sport_id, m.sport_id) = sp.sport_id
          LEFT JOIN users u     ON o.approved_by  = u.id
          ${where}
          ORDER BY
@@ -201,15 +206,16 @@ export const getOdRequestsByMatch = async (matchId) => {
 /**
  * Approve an OD request.
  */
-export const approveOdRequest = async (requestId, approvedByUserId) => {
+export const approveOdRequest = async (requestId, approvedByUserId, eventId = null) => {
     const [result] = await pool.execute(
-        `UPDATE od_requests
-         SET approval_status = 'Approved',
-             approved_by = ?,
-             approved_at = NOW(),
-             rejection_reason = NULL
-         WHERE request_id = ? AND approval_status = 'Pending'`,
-        [approvedByUserId, requestId]
+        `UPDATE od_requests o
+         JOIN events e ON e.event_id = COALESCE(o.event_id, ?) AND e.tournament_id = o.tournament_id
+         LEFT JOIN matches m ON m.match_id = o.match_id
+         SET o.approval_status = 'Approved', o.event_id = e.event_id, o.approved_by = ?,
+             o.approved_at = NOW(), o.rejection_reason = NULL
+         WHERE o.request_id = ? AND o.approval_status = 'Pending'
+           AND (m.event_id IS NULL OR m.event_id = e.event_id)`,
+        [eventId, approvedByUserId, requestId]
     );
     return result.affectedRows > 0;
 };
@@ -240,7 +246,7 @@ export const bulkApproveOdForMatch = async (matchId, approvedByUserId) => {
              approved_by = ?,
              approved_at = NOW(),
              rejection_reason = NULL
-         WHERE match_id = ? AND approval_status = 'Pending'`,
+         WHERE match_id = ? AND event_id IS NOT NULL AND approval_status = 'Pending'`,
         [approvedByUserId, matchId]
     );
     return result.affectedRows;

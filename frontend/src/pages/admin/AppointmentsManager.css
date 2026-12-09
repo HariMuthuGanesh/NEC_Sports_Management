@@ -400,3 +400,6 @@
 }
 
 
+
+.nec-appointment-filters h2 { font-size: 1rem; margin: 0 0 12px; }
+.nec-appointment-filters .nec-app-filter-row { row-gap: 10px; }

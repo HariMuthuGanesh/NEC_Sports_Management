@@ -340,13 +340,14 @@ export default function StudentManager() {
       </div>
 
       {/* ── Toolbar & Multi-Filter Card ─────────────────────────── */}
-      <div className="nec-directory-toolbar">
+      <div className="nec-directory-toolbar" role="search" aria-label="Find student athletes">
         <div className="nec-directory-search-row">
           <div className="nec-directory-search-box">
             <Search size={16} className="nec-directory-search-icon" />
             <input
               type="text"
-              placeholder="Search by student name, register number, department..."
+              aria-label="Search students"
+              placeholder="Student name, register number, or department"
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);
@@ -363,9 +364,10 @@ export default function StudentManager() {
 
         <div className="nec-directory-filters-grid">
           {/* Department Filter */}
-          <div className="nec-filter-group">
-            <label>Department</label>
+          <div className="nec-directory-filter">
+            <label htmlFor="student-department-filter">Department</label>
             <select
+              id="student-department-filter"
               value={selectedDept}
               onChange={(e) => {
                 setSelectedDept(e.target.value);
@@ -382,9 +384,10 @@ export default function StudentManager() {
           </div>
 
           {/* Sport Filter */}
-          <div className="nec-filter-group">
-            <label>Sport</label>
+          <div className="nec-directory-filter">
+            <label htmlFor="student-sport-filter">Sport</label>
             <select
+              id="student-sport-filter"
               value={selectedSport}
               onChange={(e) => {
                 setSelectedSport(e.target.value);
@@ -401,24 +404,25 @@ export default function StudentManager() {
           </div>
 
           {/* Activity / Engagement Type */}
-          <div className="nec-filter-group">
-            <label>Activity Scope</label>
+          <div className="nec-directory-filter">
+            <label htmlFor="student-activity-filter">Sports Interest and Participation</label>
             <select
+              id="student-activity-filter"
               value={activityType}
               onChange={(e) => {
                 setActivityType(e.target.value);
                 setPage(1);
               }}
             >
-              <option value="ALL">All Engagement Types</option>
-              <option value="INTEREST">Sports Interest Expressed</option>
-              <option value="PARTICIPATION">Verified Event Participation</option>
+              <option value="ALL">All Activities</option>
+              <option value="INTEREST">Recorded Sports Interest</option>
+              <option value="PARTICIPATION">Event Participation History</option>
               <option value="TEAM">Team Roster Member</option>
             </select>
           </div>
 
           {/* Batch / Academic Year */}
-          <div className="nec-filter-group">
+          <div className="nec-directory-filter">
             <label>Batch / Academic Year</label>
             <select
               value={selectedBatch}
@@ -436,7 +440,7 @@ export default function StudentManager() {
           </div>
 
           {/* Leadership Status */}
-          <div className="nec-filter-group">
+          <div className="nec-directory-filter">
             <label>Leadership Status</label>
             <select
               value={appointmentStatus}
@@ -486,7 +490,7 @@ export default function StudentManager() {
             )}
             {activityType !== "ALL" && (
               <span className="nec-filter-tag">
-                Scope: {activityType}
+                Activity: {{ INTEREST: "Sports interest", PARTICIPATION: "Event participation", TEAM: "Team roster" }[activityType]}
                 <button type="button" onClick={() => setActivityType("ALL")}>
                   <X size={12} />
                 </button>

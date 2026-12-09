@@ -40,6 +40,7 @@ export default function PublicFixtures({ departmentCode, onNavigate }) {
   const [statusTab, setStatusTab] = useState("UPCOMING"); // 'UPCOMING', 'TODAY', 'LIVE', 'ALL'
   const [userSelectedTab, setUserSelectedTab] = useState(false);
   const [viewMode, setViewMode] = useState("table"); // 'table' | 'bracket'
+  const [academicYear, setAcademicYear] = useState("ALL");
   const [selectedSport, setSelectedSport] = useState("ALL");
 
   // Fetch matches with scope filter and unified competitions inclusion
@@ -70,11 +71,13 @@ export default function PublicFixtures({ departmentCode, onNavigate }) {
     return Array.from(set).sort();
   }, [allMatches]);
 
+  const academicYears = [...new Set(allMatches.map(match => match.academic_year).filter(Boolean))].sort().reverse();
   const sportMatches = useMemo(() => allMatches.filter(match =>
+    (academicYear === "ALL" || match.academic_year === academicYear) &&
     (selectedSport === "ALL" || (match.sport_name || match.sport || "").toLowerCase() === selectedSport.toLowerCase()) &&
     (!departmentCode || departmentCode === "All" ||
       [match.deptA, match.deptB, match.dept_a_code, match.dept_b_code].includes(departmentCode))
-  ), [allMatches, selectedSport, departmentCode]);
+  ), [allMatches, academicYear, selectedSport, departmentCode]);
 
   useEffect(() => {
     if (userSelectedTab || sportMatches.length === 0) return;
@@ -418,13 +421,22 @@ export default function PublicFixtures({ departmentCode, onNavigate }) {
         </div>
       </div>
 
-      <label style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
+      <div className="nec-fixture-filters">
+        <label>
+          Academic year
+          <select className="nec-fixture-select" value={academicYear} onChange={event => setAcademicYear(event.target.value)}>
+            <option value="ALL">All Academic Years</option>
+            {academicYears.map(year => <option key={year} value={year}>{year}</option>)}
+          </select>
+        </label>
+      <label>
         Sport
         <select className="nec-fixture-select" value={selectedSport} onChange={(event) => setSelectedSport(event.target.value)}>
           <option value="ALL">All Sports</option>
           {availableSports.map(sport => <option key={sport} value={sport}>{sport}</option>)}
         </select>
       </label>
+      </div>
 
       {/* Table / Bracket / Empty State */}
       {loading ? (
@@ -462,9 +474,9 @@ export default function PublicFixtures({ departmentCode, onNavigate }) {
                 📋 View Complete Master Schedule ({allMatches.length})
               </Button>
             )}
-            {selectedSport !== "ALL" && (
-              <Button variant="outline" onClick={() => setSelectedSport("ALL")}>
-                Show All Sports
+            {(selectedSport !== "ALL" || academicYear !== "ALL") && (
+              <Button variant="outline" onClick={() => { setSelectedSport("ALL"); setAcademicYear("ALL"); }}>
+                Clear Filters
               </Button>
             )}
             {onNavigate && (

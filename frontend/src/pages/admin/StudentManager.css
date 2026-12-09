@@ -6,6 +6,9 @@
   display: flex;
   flex-direction: column;
   gap: 20px;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
   max-width: 1440px;
   margin: 0 auto;
   padding: 8px 4px 40px;
@@ -70,7 +73,7 @@
 /* Stat Cards */
 .nec-directory-stats {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
   gap: 14px;
 }
 
@@ -149,11 +152,12 @@
 
 .nec-directory-search-box {
   position: relative;
-  flex: 1;
-  min-width: 260px;
+  flex: 1 1 240px;
+  min-width: 0;
 }
 
 .nec-directory-search-box input {
+  box-sizing: border-box;
   width: 100%;
   height: 40px;
   padding: 0 14px 0 38px;
@@ -182,18 +186,19 @@
 
 .nec-directory-filters-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
   gap: 12px;
   align-items: flex-end;
 }
 
-.nec-filter-group {
+.nec-directory-filter {
   display: flex;
   flex-direction: column;
+  min-width: 0;
   gap: 4px;
 }
 
-.nec-filter-group label {
+.nec-directory-filter label {
   font-size: 0.74rem;
   font-weight: 700;
   text-transform: uppercase;
@@ -201,7 +206,10 @@
   color: var(--nec-text-muted, #64748b);
 }
 
-.nec-filter-group select {
+.nec-directory-filter select {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
   height: 38px;
   padding: 0 10px;
   border: 1px solid var(--nec-border, #cbd5e1);
@@ -212,7 +220,7 @@
   cursor: pointer;
 }
 
-.nec-filter-group select:focus {
+.nec-directory-filter select:focus {
   outline: none;
   border-color: #0056b3;
   box-shadow: 0 0 0 2px rgba(0, 86, 179, 0.12);
@@ -252,6 +260,7 @@
 
 /* Directory Table */
 .nec-directory-table-card {
+  min-width: 0;
   background: var(--nec-card-bg, #ffffff);
   border: 1px solid var(--nec-border, #e2e8f0);
   border-radius: 12px;

@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useCallback, useMemo } from "react";
-import { odApi } from "../../services/api/apiServices";
+import { odApi, tournamentsApi } from "../../services/api/apiServices";
+import { Modal } from "../../components/common/Modal";
 import Badge from "../../components/common/Badge";
 import Button from "../../components/common/Button";
 import Table from "../../components/common/Table";
@@ -47,6 +48,7 @@ function generateOdLetterHtml(od) {
   const deptName = escapeHtml(od.department_name || "—");
   const deptCode = escapeHtml(od.department_code || "—");
   const tourName = escapeHtml(od.tournament_name || "Sports Tournament");
+  const eventName = escapeHtml(od.event_name || "");
   const sportName = od.sport_name ? escapeHtml(od.sport_name) : "";
 
   return `<!DOCTYPE html>
@@ -96,6 +98,7 @@ function generateOdLetterHtml(od) {
     <tr><td>Department</td><td>: ${deptName} (${deptCode})</td></tr>
     <tr><td>Event / Tournament</td><td>: ${tourName}</td></tr>
     ${sportName ? `<tr><td>Sport</td><td>: ${sportName}</td></tr>` : ""}
+    ${eventName ? `<tr><td>Event</td><td>: ${eventName}</td></tr>` : ""}
     <tr><td>Period of OD</td><td>: ${escapeHtml(fromDate)}${fromDate !== toDate ? " to " + escapeHtml(toDate) : ""} (${days} day${days > 1 ? "s" : ""})</td></tr>
   </table>
 
@@ -189,6 +192,9 @@ export default function ODManager() {
   const [error, setError]           = useState(null);
   const [statusFilter, setStatusFilter] = useState("Pending");
   const [showFilterMenu, setShowFilterMenu] = useState(false);
+  const [approvalEvent, setApprovalEvent] = useState("");
+  const [approvalTarget, setApprovalTarget] = useState(null);
+  const [tournamentEvents, setTournamentEvents] = useState([]);
   const [rejectTarget, setRejectTarget] = useState(null);
   const [actionMsg, setActionMsg]   = useState(null);
 
@@ -213,13 +219,42 @@ export default function ODManager() {
     setTimeout(() => setActionMsg(null), 3500);
   };
 
-  const handleApprove = async (requestId) => {
+  const handleApprove = async (requestId, eventId) => {
     try {
-      await odApi.approve(requestId);
+      await odApi.approve(requestId, eventId);
+      setApprovalTarget(null);
       notify("OD request approved successfully.");
       loadOd();
     } catch (err) {
       notify(err.message || "Approval failed.", true);
+    }
+  };
+
+  const openApproval = async (row) => {
+    if (row.event_id) return handleApprove(row.request_id);
+    setApprovalEvent("");
+    try {
+      const events = await tournamentsApi.getTournamentEvents(row.tournament_id);
+      setTournamentEvents(Array.isArray(events) ? events : []);
+      setApprovalTarget(row);
+    } catch (error) {
+      notify(error.message, true);
+    }
+  };
+
+  const submitEventSelection = async (event) => {
+    event.preventDefault();
+    if (approvalTarget.approval_status === "Pending") {
+      await handleApprove(approvalTarget.request_id, Number(approvalEvent));
+      return;
+    }
+    try {
+      await odApi.linkEvent(approvalTarget.request_id, Number(approvalEvent));
+      setApprovalTarget(null);
+      notify("Tournament event linked to the official record.");
+      loadOd();
+    } catch (error) {
+      notify(error.message, true);
     }
   };
 
@@ -265,6 +300,7 @@ export default function ODManager() {
       render: (val, row) => (
         <div>
           <div style={{ fontWeight: 600, fontSize: "0.87rem" }}>{val}</div>
+          {row.event_name && <div>{row.event_name}</div>}
           {row.sport_name && (
             <div style={{ fontSize: "0.77rem", color: "var(--nec-text-muted)" }}>{row.sport_name}</div>
           )}
@@ -309,7 +345,7 @@ export default function ODManager() {
                 variant="primary"
                 size="xs"
                 icon={CheckCircle2}
-                onClick={() => handleApprove(row.request_id)}
+                onClick={() => openApproval(row)}
                 title="Approve OD"
               >
                 Approve
@@ -324,6 +360,9 @@ export default function ODManager() {
                 Reject
               </Button>
             </>
+          )}
+          {row.approval_status === "Approved" && !row.event_id && (
+            <Button variant="outline" size="xs" onClick={() => openApproval(row)}>Link Event</Button>
           )}
           {row.approval_status === "Approved" && (
             <Button
@@ -355,10 +394,25 @@ export default function ODManager() {
 
   return (
     <div className="nec-portal-page">
+      {approvalTarget && (
+        <Modal isOpen title={approvalTarget.approval_status === "Pending" ? "Approve OD request" : "Link tournament event"} onClose={() => setApprovalTarget(null)}>
+          <form onSubmit={submitEventSelection}>
+            <p>{approvalTarget.student_name} / {approvalTarget.tournament_name}</p>
+            <label>
+              Tournament event
+              <select className="nec-input" value={approvalEvent} required onChange={event => setApprovalEvent(event.target.value)}>
+                <option value="">Select an event</option>
+                {tournamentEvents.map(event => <option key={event.event_id} value={event.event_id}>{event.name}</option>)}
+              </select>
+            </label>
+            <Button type="submit" disabled={!approvalEvent}>{approvalTarget.approval_status === "Pending" ? "Approve as official record" : "Save Event"}</Button>
+          </form>
+        </Modal>
+      )}
       {/* Header */}
       <div className="nec-page-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px", marginBottom: "20px" }}>
         <div>
-          <h1 className="nec-page-title" style={{ fontSize: "1.75rem", margin: 0 }}>OD Management</h1>
+          <h1 className="nec-page-title" style={{ fontSize: "1.75rem", margin: 0 }}>On Duty Requests</h1>
         </div>
         {/* Status Filter */}
         <div style={{ position: "relative" }}>
@@ -397,14 +451,14 @@ export default function ODManager() {
           icon={Layers}
           onClick={() => setActiveMainTab("requests")}
         >
-          Individual Student OD Approvals ({statusFilter === "ALL" ? odList.length : `${displayedOdList.length}/${odList.length}`})
+          Student OD Requests ({statusFilter === "ALL" ? odList.length : `${displayedOdList.length}/${odList.length}`})
         </Button>
         <Button
           variant={activeMainTab === "signed_letters" ? "primary" : "ghost"}
           icon={FileCheck}
           onClick={() => setActiveMainTab("signed_letters")}
         >
-          Official Principal-Signed OD Letters
+          Official OD Records
         </Button>
       </div>
 

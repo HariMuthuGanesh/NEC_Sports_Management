@@ -282,21 +282,23 @@ export const removePlayerFromTeam = async (memberId) => {
 };
 
 export const updateTeamStatus = async (teamId, status, meta = {}) => {
-    const { rejectionReason = null, approvedBy = null, approvedAt = null } = meta;
+    const { rejectionReason = null, approvedBy = null, approvedAt = null, onlyOnTransition = false } = meta;
     const sql = `
         UPDATE teams
         SET status = ?,
             rejection_reason = ?,
             approved_by = ?,
             approved_at = ?
-        WHERE team_id = ?
+        WHERE team_id = ? AND (? = 0 OR status <> ?)
     `;
     const [result] = await pool.execute(sql, [
         status,
         rejectionReason,
         approvedBy,
         approvedAt,
-        teamId
+        teamId,
+        Number(onlyOnTransition),
+        status
     ]);
     return result.affectedRows > 0;
 };

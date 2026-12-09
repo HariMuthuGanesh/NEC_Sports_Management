@@ -546,3 +546,6 @@
   min-width: 0;
 }
 
+
+.nec-tournament-scope-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.nec-sports-meet-option { display: flex; gap: 8px; align-items: baseline; margin-top: 10px; }

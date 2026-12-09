@@ -126,7 +126,7 @@ export const getStudentsDirectory = async ({
     if (sportId && sportId !== 'ALL') {
         const sId = Number(sportId);
         if (activityType === 'INTEREST') {
-            conditions.push('EXISTS (SELECT 1 FROM student_sport_interests ssi WHERE ssi.student_id = s.student_id AND ssi.sport_id = ?)');
+            conditions.push('EXISTS (SELECT 1 FROM student_sport_interests ssi WHERE ssi.student_id = s.student_id AND ssi.sport_id = ? AND ssi.interest_status <> \'Inactive\')');
             params.push(sId);
         } else if (activityType === 'PARTICIPATION') {
             conditions.push(`EXISTS (
@@ -145,7 +145,7 @@ export const getStudentsDirectory = async ({
         } else {
             // 'ALL' activity for this sport
             conditions.push(`(
-                EXISTS (SELECT 1 FROM student_sport_interests ssi WHERE ssi.student_id = s.student_id AND ssi.sport_id = ?)
+                EXISTS (SELECT 1 FROM student_sport_interests ssi WHERE ssi.student_id = s.student_id AND ssi.sport_id = ? AND ssi.interest_status <> 'Inactive')
                 OR EXISTS (SELECT 1 FROM event_entries ee JOIN events ev ON ee.event_id = ev.event_id WHERE ee.student_id = s.student_id AND ev.sport_id = ?)
                 OR EXISTS (SELECT 1 FROM team_members tm JOIN teams t ON tm.team_id = t.team_id WHERE tm.student_id = s.student_id AND t.sport_id = ?)
             )`);
@@ -153,7 +153,7 @@ export const getStudentsDirectory = async ({
         }
     } else if (activityType && activityType !== 'ALL') {
         if (activityType === 'INTEREST') {
-            conditions.push('EXISTS (SELECT 1 FROM student_sport_interests ssi WHERE ssi.student_id = s.student_id)');
+            conditions.push("EXISTS (SELECT 1 FROM student_sport_interests ssi WHERE ssi.student_id = s.student_id AND ssi.interest_status <> 'Inactive')");
         } else if (activityType === 'PARTICIPATION') {
             conditions.push('EXISTS (SELECT 1 FROM event_entries ee WHERE ee.student_id = s.student_id)');
         } else if (activityType === 'TEAM') {

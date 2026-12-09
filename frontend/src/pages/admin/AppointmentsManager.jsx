@@ -585,14 +585,16 @@ export default function AppointmentsManager() {
       })()}
 
       {/* ── Filter & Search Toolbar ─────────────────────────────────── */}
-      <div className="nec-app-filter-card">
+      <section className="nec-app-filter-card nec-appointment-filters" aria-label="Filter appointments">
+        <h2>Find appointments</h2>
         <div className="nec-app-filter-row">
           <div className="nec-app-search-box">
             <Search size={16} className="nec-app-search-icon" />
             <input
               type="text"
               className="nec-app-search-input"
-              placeholder="Search by student name, register #, or role title..."
+              aria-label="Search appointments"
+              placeholder="Student name, register number, or role"
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);
@@ -711,7 +713,7 @@ export default function AppointmentsManager() {
             Reset Filters
           </Button>
         </div>
-      </div>
+      </section>
 
       {/* ── Appointments Table ─────────────────────────────────────── */}
       <div className="nec-card" style={{ padding: 0, overflow: "hidden" }}>

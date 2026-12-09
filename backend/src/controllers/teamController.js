@@ -17,6 +17,7 @@ import {
     resolveTeamCaptainUserId,
     sendSystemNotification
 } from '../services/emailService.js';
+import { buildCollegeEmail, sendAnnouncementEmail } from '../services/emailService.js';
 import pool from '../config/db.js';
 import { getSportTypeById } from '../models/sql/sportSqlModel.js';
 import { ensureStudentAndUserExists } from '../services/studentProvisionService.js';
@@ -315,13 +316,39 @@ export const updateTeamStatus = async (req, res, next) => {
         const success = await updateTeamStatusSql(teamId, newStatus, {
             rejectionReason: reason,
             approvedBy,
-            approvedAt
+            approvedAt,
+            onlyOnTransition: newStatus === 'Approved'
         });
         if (!success) {
+            const [[team]] = await pool.execute('SELECT status FROM teams WHERE team_id = ?', [teamId]);
+            if (team?.status === 'Approved' && newStatus === 'Approved') {
+                return res.json({ success: true, data: { team_id: teamId, status: newStatus, alreadyApproved: true } });
+            }
             return res.status(404).json({ success: false, error: { message: "Team not found" } });
         }
 
-        const [tRows] = await pool.execute('SELECT name, department_id FROM teams WHERE team_id = ? LIMIT 1', [teamId]);
+        let delivery = null;
+        const [tRows] = await pool.execute('SELECT t.name, t.department_id, tour.name AS tournament_name, e.name AS event_name FROM teams t LEFT JOIN tournaments tour ON tour.tournament_id = t.tournament_id LEFT JOIN events e ON e.event_id = t.event_id WHERE t.team_id = ? LIMIT 1', [teamId]);
+        if (newStatus === 'Approved' && tRows[0]) {
+            try {
+                const [members] = await pool.execute(
+                    'SELECT s.register_number, u.email FROM team_members tm JOIN students s ON s.student_id = tm.student_id LEFT JOIN users u ON u.id = s.user_id WHERE tm.team_id = ?',
+                    [teamId]
+                );
+                const team = tRows[0];
+                const context = [team.tournament_name, team.event_name].filter(Boolean).join(' / ');
+                delivery = await sendAnnouncementEmail({
+                    recipients: members.map(student => buildCollegeEmail(student.register_number) || student.email),
+                    title: 'Team registration approved',
+                    content: `Your registration with ${team.name} has been approved.${context ? ' Event: ' + context + '.' : ''}`,
+                    category: 'Team Registration',
+                    targetAudience: 'Registered team members'
+                });
+            } catch (error) {
+                console.error('Team approval email failed:', error.message);
+                delivery = { success: false, sentCount: 0, reason: 'DELIVERY_FAILED' };
+            }
+        }
         if (tRows[0]) {
             const captainId = await resolveTeamCaptainUserId(teamId);
             if (captainId) {
@@ -341,7 +368,7 @@ export const updateTeamStatus = async (req, res, next) => {
             }
         }
 
-        return res.json({ success: true, data: { team_id: teamId, status: newStatus } });
+        return res.json({ success: true, data: { team_id: teamId, status: newStatus, delivery } });
     } catch (err) {
         next(err);
     }
