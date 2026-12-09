@@ -43,7 +43,6 @@ export default function LoginPage({ onLoginSuccess, onNavigate }) {
   const [locked, setLocked] = useState(false);
   const [lockCountdown, setLockCountdown] = useState(0);
   const [showHelpModal, setShowHelpModal] = useState(false);
-  const [oauthProviders, setOauthProviders] = useState([]);
 
   // Mandatory Password Change on First Login
   const [mustChangeModalOpen, setMustChangeModalOpen] = useState(false);
@@ -52,12 +51,6 @@ export default function LoginPage({ onLoginSuccess, onNavigate }) {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [changePwError, setChangePwError] = useState("");
   const [changingPw, setChangingPw] = useState(false);
-
-  useEffect(() => {
-    authApi.getOAuthProviders().then(res => {
-      if (res && Array.isArray(res)) setOauthProviders(res);
-    }).catch(err => console.error("Failed to fetch OAuth providers:", err));
-  }, []);
 
   // ── Lockout countdown timer ──
   useEffect(() => {
@@ -103,7 +96,7 @@ export default function LoginPage({ onLoginSuccess, onNavigate }) {
     const cleanPw = pwToUse;
 
     if (!cleanId || !cleanPw) {
-      setError("Please enter both Roll/Staff ID and Password.");
+      setError("Enter your username or email and password.");
       return;
     }
 
@@ -286,8 +279,8 @@ export default function LoginPage({ onLoginSuccess, onNavigate }) {
               {/* Form Header */}
               <div className="nec-auth-card-header">
                 <div className="nec-header-text">
-                  <h2 className="nec-card-title">Sign In to Sports Portal</h2>
-                  <p className="nec-card-desc">Login with your college account or staff credentials</p>
+                  <h2 className="nec-card-title">System Admin Sign In</h2>
+                  <p className="nec-card-desc">Use your System Admin credentials.</p>
                 </div>
               </div>
 
@@ -311,7 +304,7 @@ export default function LoginPage({ onLoginSuccess, onNavigate }) {
                 {/* User ID / Roll Number */}
                 <div className="nec-input-group">
                   <label className="nec-input-label" htmlFor="nec-userid">
-                    <span className="nec-label-text">Roll Number / Staff ID</span>
+                    <span className="nec-label-text">Admin username or email</span>
                   </label>
                   <div className="nec-input-wrapper">
                     <Building size={18} className="nec-input-icon" />
@@ -321,11 +314,11 @@ export default function LoginPage({ onLoginSuccess, onNavigate }) {
                       required
                       disabled={locked}
                       className="nec-form-control"
-                      placeholder="Enter your Roll Number or Staff ID"
+                      placeholder="Enter your admin username or email"
                       value={userId}
                       onChange={(e) => setUserId(e.target.value)}
                       autoComplete="username"
-                      maxLength={25}
+                      maxLength={50}
                     />
                   </div>
                 </div>
@@ -417,33 +410,7 @@ export default function LoginPage({ onLoginSuccess, onNavigate }) {
                 </Button>
               </form>
 
-              {/* ── OAuth Login Options ── */}
-              {oauthProviders.length > 0 && (
-                <div className="nec-oauth-container" style={{ display: 'flex', flexDirection: 'column', gap: '12px', padding: '20px 0 0 0' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', marginBottom: '10px' }}>
-                    <div style={{ flex: 1, height: '1px', backgroundColor: '#e2e8f0' }}></div>
-                    <span style={{ padding: '0 10px', color: '#64748b', fontSize: '0.85rem' }}>Or continue with</span>
-                    <div style={{ flex: 1, height: '1px', backgroundColor: '#e2e8f0' }}></div>
-                  </div>
-                  {oauthProviders.map(provider => (
-                    <Button 
-                      key={provider.id}
-                      variant="outline"
-                      size="lg"
-                      type="button"
-                      onClick={() => window.location.href = authApi.getOAuthStartUrl(provider.id)}
-                      className="nec-oauth-btn"
-                      style={{ width: '100%', justifyContent: 'center', borderColor: provider.color || '#ccc', color: provider.color || 'inherit' }}
-                    >
-                      <UserCheck size={18} style={{ marginRight: '8px' }} />
-                      Sign in with {provider.name}
-                    </Button>
-                  ))}
-                </div>
-              )}
-
               <div className="nec-auth-card-footer">
-                <span className="nec-footer-text">Welcome to the Student Sports Portal</span>
                 <button
                   type="button"
                   className="nec-guest-link"
@@ -452,7 +419,7 @@ export default function LoginPage({ onLoginSuccess, onNavigate }) {
                     if (typeof onNavigate === "function") onNavigate("public_home");
                   }}
                 >
-                  Continue as Guest <ArrowRight size={14} />
+                  Back to General Dashboard <ArrowRight size={14} />
                 </button>
               </div>
 

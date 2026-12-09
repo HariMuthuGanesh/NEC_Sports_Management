@@ -1,19 +1,16 @@
+import { canUseSportsPortal } from '../middleware/authMiddleware.js';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
-import { generators, Issuer } from 'openid-client';
 import { JWT_SECRET } from '../config/securityConfig.js';
 import pool from '../config/db.js';
 import {
     findUserByUsernameOrEmail,
     findUserById,
-    createUser,
-    linkGoogleAccount,
     updateLastLogin
 } from '../models/sql/userSqlModel.js';
 import { getStudentByUserId } from '../models/sql/studentSqlModel.js';
 import { isPasswordEmailConfigured, notifyAdmins, sendPasswordResetEmail } from '../services/emailService.js';
-import { getOAuthProviders, getProviderConfig } from '../services/oauthProviders.js';
 import { addAuditEntry } from '../services/auditStore.js';
 
 const generateToken = (id, role, dept = 'All', tokenVersion = 0, deptId = null) => {
@@ -66,10 +63,10 @@ export const loginUser = async (req, res, next) => {
         }
 
         const user = await findUserByUsernameOrEmail(identifier);
-        const hashToCompare = user ? user.password_hash : DUMMY_HASH;
+        const hashToCompare = canUseSportsPortal(user) ? user.password_hash : DUMMY_HASH;
         const isPasswordValid = await bcrypt.compare(password, hashToCompare);
 
-        if (user && isPasswordValid) {
+        if (canUseSportsPortal(user) && isPasswordValid) {
             if (!user.is_active) {
                 return res.status(403).json({
                     success: false,
@@ -147,7 +144,6 @@ export const loginUser = async (req, res, next) => {
 };
 
 // Student accounts are provisioned by staff from college records.
-export const signupUser = (_req, res) => res.status(403).json({ success: false, error: { code: 'REGISTRATION_RESTRICTED', message: 'Contact your department coordinator for sports portal access.' } });
 
 // 3. Logout & Me
 export const logoutUser = async (req, res, next) => {
@@ -276,177 +272,14 @@ export const changePasswordController = async (req, res, next) => {
     }
 };
 
-// 4. OAuth 2.0 Integration
-
-export const oauthProvidersList = (req, res) => {
-    const providers = getOAuthProviders().map(p => ({ id: p.id, label: p.label }));
-    res.json({ success: true, data: providers });
-};
-
-export const oauthStart = async (req, res, next) => {
-    try {
-        const providerId = req.params.provider;
-        const config = getProviderConfig(providerId);
-
-        if (!config) {
-            return res.status(400).json({ success: false, error: { code: 'UNKNOWN_PROVIDER', message: 'Provider not configured or disabled.' } });
-        }
-
-        const state = generators.state();
-        const nonce = generators.nonce();
-        const code_verifier = generators.codeVerifier();
-        const code_challenge = generators.codeChallenge(code_verifier);
-
-        const oauthTxn = JSON.stringify({ state, nonce, code_verifier, providerId, linkUserId: req.user?.id || null });
-        res.cookie('nec_oauth_txn', oauthTxn, {
-            signed: true,
-            httpOnly: true,
-            secure: process.env.NODE_ENV === 'production',
-            sameSite: 'lax',
-            maxAge: 10 * 60 * 1000 // 10 minutes
-        });
-
-        const issuer = await Issuer.discover(config.issuer);
-        const client = new issuer.Client({
-            client_id: config.client_id,
-            redirect_uris: [`${process.env.BACKEND_PUBLIC_URL || `http://localhost:${process.env.PORT || 5000}`}/api/auth/oauth/${providerId}/callback`],
-            response_types: ['code']
-        });
-
-        const authorizationUrl = client.authorizationUrl({
-            scope: 'openid email profile',
-            state,
-            nonce,
-            code_challenge,
-            code_challenge_method: 'S256',
-        });
-
-        return res.redirect(302, authorizationUrl);
-    } catch (err) {
-        console.error('[OAUTH START ERROR]', err);
-        return res.status(500).json({ success: false, error: { message: 'Failed to start OAuth flow.' } });
-    }
-};
-
-export const oauthCallback = async (req, res, next) => {
-    try {
-        const providerId = req.params.provider;
-        const config = getProviderConfig(providerId);
-        if (!config) return res.redirect(`${process.env.FRONTEND_URL || 'http://localhost:5175'}/auth/callback#error=OAUTH_UNKNOWN_PROVIDER`);
-
-        const txnCookie = req.signedCookies.nec_oauth_txn;
-        if (!txnCookie) return res.redirect(`${process.env.FRONTEND_URL || 'http://localhost:5175'}/auth/callback#error=OAUTH_STATE_MISMATCH`);
-
-        const txn = JSON.parse(txnCookie);
-        if (txn.state !== req.query.state || txn.providerId !== providerId) {
-            return res.redirect(`${process.env.FRONTEND_URL || 'http://localhost:5175'}/auth/callback#error=OAUTH_STATE_MISMATCH`);
-        }
-
-        const issuer = await Issuer.discover(config.issuer);
-        const client = new issuer.Client({
-            client_id: config.client_id,
-            client_secret: config.client_secret,
-            redirect_uris: [`${process.env.BACKEND_PUBLIC_URL || `http://localhost:${process.env.PORT || 5000}`}/api/auth/oauth/${providerId}/callback`],
-            response_types: ['code']
-        });
-
-        const params = client.callbackParams(req);
-        const tokenSet = await client.callback(
-            `${process.env.BACKEND_PUBLIC_URL || `http://localhost:${process.env.PORT || 5000}`}/api/auth/oauth/${providerId}/callback`,
-            params, 
-            { code_verifier: txn.code_verifier, state: txn.state, nonce: txn.nonce }
-        );
-
-        const claims = tokenSet.claims();
-        if (claims.email_verified !== true || typeof claims.email !== 'string' || !claims.sub) {
-            return res.redirect(`${process.env.FRONTEND_URL || 'http://localhost:5175'}/auth/callback#error=OAUTH_EMAIL_UNVERIFIED`);
-        }
-
-        const email = claims.email.toLowerCase();
-        const subject = claims.sub;
-
-        // ACCOUNT LINKING (4 Steps)
-        let userIdToLogin = null;
-
-        // STEP 1: Exact OAuth match
-        const [exactMatch] = await pool.execute('SELECT id FROM users WHERE oauth_provider = ? AND oauth_subject = ? LIMIT 1', [providerId, subject]);
-        
-        if (exactMatch[0]) {
-            userIdToLogin = exactMatch[0].id;
-            console.log(`[OAUTH LINK] STEP 1: Existing link used for ${email}, user_id: ${userIdToLogin}`);
-        } else {
-            // STEP 2: Email match in users
-            const userByEmail = await findUserByUsernameOrEmail(email);
-            if (userByEmail) {
-                if (!req.user || req.user.id !== userByEmail.id || txn.linkUserId !== req.user.id) {
-                    return res.redirect(`${process.env.FRONTEND_URL || 'http://localhost:5175'}/auth/callback#error=Sign%20in%20with%20your%20password%20before%20linking%20this%20account.`);
-                }
-                userIdToLogin = userByEmail.id;
-                await pool.execute('UPDATE users SET oauth_provider = ?, oauth_subject = ? WHERE id = ?', [providerId, subject, userIdToLogin]);
-                if (providerId === 'google') await linkGoogleAccount(email);
-                console.log(`[OAUTH LINK] STEP 2: Matched email in users for ${email}, user_id: ${userIdToLogin}`);
-            } else {
-                // STEP 3: Legacy Student Match
-                const [legacyStudents] = await pool.execute('SELECT student_id, register_number FROM students WHERE personal_email = ? AND user_id IS NULL LIMIT 1', [email]);
-                
-                if (legacyStudents[0]) {
-                    const student = legacyStudents[0];
-                    const randomPass = crypto.randomBytes(16).toString('hex');
-                    const passwordHash = await bcrypt.hash(randomPass, 10);
-                    
-                    userIdToLogin = await createUser({
-                        username: student.register_number,
-                        email: email,
-                        passwordHash,
-                        role: 'Player'
-                    });
-
-                    await pool.execute('UPDATE users SET oauth_provider = ?, oauth_subject = ? WHERE id = ?', [providerId, subject, userIdToLogin]);
-                    await pool.execute('UPDATE students SET user_id = ? WHERE student_id = ?', [userIdToLogin, student.student_id]);
-                    if (providerId === 'google') await linkGoogleAccount(email);
-                    
-                    console.log(`[OAUTH LINK] STEP 3: Linked legacy student for ${email}, user_id: ${userIdToLogin}`);
-                } else {
-                    return res.redirect(`${process.env.FRONTEND_URL || 'http://localhost:5175'}/auth/callback#error=OAUTH_NOT_ON_ROSTER`);
-                }
-            }
-        }
-
-        // Login Logic
-        const finalUser = await findUserById(userIdToLogin);
-        if (!finalUser.is_active) {
-            return res.redirect(`${process.env.FRONTEND_URL || 'http://localhost:5175'}/auth/callback#error=ACCOUNT_DISABLED`);
-        }
-
-        await updateLastLogin(userIdToLogin);
-        const { deptId, deptCode } = await resolveUserDepartment(finalUser);
-
-        const [vRows] = await pool.execute('SELECT token_version FROM users WHERE id = ?', [userIdToLogin]);
-        const tokenVersion = vRows[0]?.token_version ?? 0;
-
-        const token = generateToken(userIdToLogin, finalUser.role, deptCode || 'Sports Office', tokenVersion, deptId);
-        
-        res.clearCookie('nec_oauth_txn');
-        res.cookie('token', token, AUTH_COOKIE_OPTIONS);
-        
-        return res.redirect(`${process.env.FRONTEND_URL || 'http://localhost:5175'}/auth/callback?success=1`);
-    } catch (err) {
-        console.error('[OAUTH CALLBACK ERROR]', err);
-        return res.redirect(`${process.env.FRONTEND_URL || 'http://localhost:5175'}/auth/callback#error=OAUTH_FAILED`);
-    }
-};
-
-// ─────────────────────────────────────────────────────────────────────────────
-// 5. Public Forgot Password (no SMTP — generates a temp password, stores as
-//    in-app notification for Admin relay. Timing-safe: always returns 200.)
-// ─────────────────────────────────────────────────────────────────────────────
+// Public password assistance
 export const forgotPasswordRequest = async (req, res, next) => {
     try {
         const raw = req.body?.username || req.body?.userId || req.body?.email;
         const identifier = typeof raw === 'string' ? raw.trim() : '';
         if (!identifier) return res.status(400).json({ success: false, error: { message: 'Enter your account identifier.' } });
         const user = await findUserByUsernameOrEmail(identifier);
-        if (user) await notifyAdmins({ title: 'Password Reset Requested', message: `Account ${user.username} requested password assistance.` });
+        if (canUseSportsPortal(user) && user.is_active) await notifyAdmins({ title: 'Password Reset Requested', message: `Account ${user.username} requested password assistance.` });
         return res.json({ success: true, message: 'If that account exists, the administrator has been notified.' });
     } catch (err) { next(err); }
 };

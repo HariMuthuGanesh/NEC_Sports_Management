@@ -730,7 +730,7 @@ export default function PublicHome({ onNavigate }) {
                 <span style={{ cursor: "pointer", color: "rgba(255,255,255,0.8)" }} onClick={() => onNavigate("public_od_list")}>Official OD Letter Verification</span>
                 <span style={{ cursor: "pointer", color: "rgba(255,255,255,0.8)" }} onClick={() => onNavigate("public_announcements")}>Sports Announcements</span>
                 <span style={{ cursor: "pointer", color: "rgba(255,255,255,0.8)" }} onClick={() => onNavigate("public_gallery")}>Event Photos</span>
-                <span style={{ cursor: "pointer", color: "rgba(255,255,255,0.8)" }} onClick={() => onNavigate("login")}>Authorized Portal Sign-In</span>
+                <span style={{ cursor: "pointer", color: "rgba(255,255,255,0.8)" }} onClick={() => onNavigate("login")}>System Admin Sign In</span>
               </div>
             </div>
           </div>

@@ -92,9 +92,9 @@ export default function ScoreSheet({ onNavigate }) {
 
   const handleBack = () => {
     if (onNavigate) {
-      onNavigate("coord_score_entry");
+      onNavigate("admin_score_entry");
     } else {
-      sessionStorage.setItem("nec_sports_active_nav", "coord_score_entry");
+      sessionStorage.setItem("nec_sports_active_nav", "admin_score_entry");
       window.location.reload();
     }
   };

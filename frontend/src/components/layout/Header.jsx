@@ -185,10 +185,10 @@ export default function Header({ onToggleSidebar, isSidebarOpen, onSelectNav, ac
           <button
             className="nec-header-signin-btn"
             onClick={() => onSelectNav?.("login")}
-            title="Sign In to Sports Portal"
+            title="System Admin Sign In"
           >
             <LogIn size={15} />
-            <span>{t.login || "Sign In"}</span>
+            <span>System Admin Sign In</span>
           </button>
         )}
       </div>

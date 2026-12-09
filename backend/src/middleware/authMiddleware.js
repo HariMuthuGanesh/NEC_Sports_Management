@@ -2,6 +2,9 @@ import jwt from 'jsonwebtoken';
 import { JWT_SECRET } from '../config/securityConfig.js';
 import pool from '../config/db.js';
 
+export const canUseSportsPortal = (user) =>
+    user?.role === 'Admin' && (user.admin_scope == null || user.admin_scope === 'Full');
+
 export const protect = async (req, res, next) => {
     let token = null;
     if (req.headers.authorization && req.headers.authorization.startsWith('Bearer ')) {
@@ -28,7 +31,7 @@ export const protect = async (req, res, next) => {
         );
         const user = rows[0];
 
-        if (!user || !user.is_active) {
+        if (!canUseSportsPortal(user) || !user.is_active) {
             return res.status(401).json({
                 success: false,
                 error: { code: 'UNAUTHORIZED', message: 'User account not found or disabled.' }
@@ -100,7 +103,7 @@ export const optionalProtect = async (req, res, next) => {
         );
         const user = rows[0];
 
-        if (user && user.is_active && !user.must_change_password && decoded.token_version !== undefined && decoded.token_version === user.token_version) {
+        if (canUseSportsPortal(user) && user.is_active && !user.must_change_password && decoded.token_version !== undefined && decoded.token_version === user.token_version) {
             req.user = {
                 ...decoded,
             role: user.role,

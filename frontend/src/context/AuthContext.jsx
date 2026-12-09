@@ -35,7 +35,8 @@ export function AuthProvider({ children }) {
     try {
       if (localStorage.getItem("nec_sports_logged_out")) return publicUser;
       const saved = localStorage.getItem("nec_sports_auth_user");
-      if (saved) return JSON.parse(saved);
+      const user = saved ? JSON.parse(saved) : null;
+      if (user?.role === ROLES.ADMIN) return user;
     } catch {}
     return publicUser;
   });
@@ -74,7 +75,7 @@ export function AuthProvider({ children }) {
         return null;
       })
       .then(result => {
-        if (generation === sessionGeneration.current && !localStorage.getItem("nec_sports_logged_out") && result?.success && result.data) {
+        if (generation === sessionGeneration.current && !localStorage.getItem("nec_sports_logged_out") && result?.success && result.data?.role === ROLES.ADMIN) {
           const normalized = {
             ...result.data,
             name: result.data.name || result.data.playerName || result.data.student_name || result.data.username || "Athlete"
@@ -251,6 +252,7 @@ export function AuthProvider({ children }) {
   // ── Auth Actions ─────────────────────────────────────────────
 
   const login = (userData, token = null) => {
+    if (userData?.role !== ROLES.ADMIN) return;
     sessionGeneration.current += 1;
     localStorage.removeItem("nec_sports_logged_out");
     if (token) {

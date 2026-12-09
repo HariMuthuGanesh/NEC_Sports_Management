@@ -27,7 +27,7 @@ const writeFlag = (storage, key, value) => {
 
 // Desktop: docked sidebar that expands or collapses to an icon rail (remembered per browser).
 // Small screens: overlay drawer opened from the header toggle (remembered per session).
-export default function AppShell({ activeNav, onSelectNav, onRoleChange, children }) {
+export default function AppShell({ activeNav, onSelectNav, children }) {
   const [isDesktop, setIsDesktop] = useState(() =>
     typeof window !== "undefined" && window.matchMedia(DESKTOP_QUERY).matches
   );
@@ -74,7 +74,6 @@ export default function AppShell({ activeNav, onSelectNav, onRoleChange, childre
         activeNav={activeNav}
         onToggleSidebar={toggleSidebar}
         isSidebarOpen={sidebarExpanded}
-        onRoleChange={onRoleChange}
         onSelectNav={onSelectNav}
       />
       <div className="nec-app-body">

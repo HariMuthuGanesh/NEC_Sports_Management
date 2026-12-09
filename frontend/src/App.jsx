@@ -1,4 +1,3 @@
-import RoleFixtures from "./pages/shared/RoleFixtures";
 import CompetitionWorkspace from "./pages/admin/CompetitionWorkspace";
 import React, { useState, useEffect } from "react";
 import { AuthProvider, useAuth, ROLES } from "./context/AuthContext";
@@ -38,55 +37,25 @@ import AppointmentsManager from "./pages/admin/AppointmentsManager";
 import GalleryManager from "./pages/admin/GalleryManager";
 import ODManager from "./pages/admin/ODManager";
 
-// Coordinator Pages
-import CoordinatorDashboard from "./pages/coordinator/CoordinatorDashboard";
-import RosterManager from "./pages/coordinator/RosterManager";
-import EventRegistration from "./pages/coordinator/EventRegistration";
 import ScoreEntry from "./pages/coordinator/ScoreEntry";
 import ScoreSheet from "./pages/coordinator/ScoreSheet";
-import AttendanceMarker from "./pages/coordinator/AttendanceMarker";
-import ODRequestPanel from "./pages/coordinator/ODRequestPanel";
 
-// Player Pages
-import PlayerDashboard from "./pages/player/PlayerDashboard";
-import PlayerTeam from "./pages/player/PlayerTeam";
-import PlayerMatches from "./pages/player/PlayerMatches";
-import PlayerPerformanceReport from "./pages/player/PlayerPerformanceReport";
 import PlayerNotifications from "./pages/player/PlayerNotifications";
 
-// Captain & Shared Pages
-import CaptainDashboard from "./pages/captain/CaptainDashboard";
 import TeamProfile from "./pages/shared/TeamProfile";
-import DepartmentTeams from "./pages/coordinator/DepartmentTeams";
-import MyRoster from "./pages/captain/MyRoster";
 import CollegeTeamBuilder from "./pages/admin/CollegeTeamBuilder";
-import PresidentDashboard from "./pages/president/PresidentDashboard";
 
 // Auth Pages
 import LoginPage from "./pages/auth/LoginPage";
-import OAuthCallbackPage from "./pages/auth/OAuthCallbackPage";
 
 function MainApp() {
-  const { currentUser, ROLES } = useAuth();
-  const getDefaultNav = (role) => {
-    switch (role) {
-      case ROLES.ADMIN: return "admin_dash";
-      case ROLES.PRESIDENT: return "president_dash";
-      case ROLES.COORDINATOR: return "coord_dash";
-      case ROLES.CAPTAIN: return "captain_dash";
-      case ROLES.SCORE_UPDATER: return "coord_score_entry";
-      case ROLES.PLAYER: return "player_dash";
-      default: return "public_home";
-    }
-  };
+  const { currentUser } = useAuth();
+  const getDefaultNav = (role) => role === ROLES.ADMIN ? "admin_dash" : "public_home";
 
   const [activeNav, setActiveNavState] = useState(() => {
     try {
-      if (["/oauth/callback", "/auth/callback"].includes(window.location.pathname)) {
-        return "oauth_callback";
-      }
       const savedNav = sessionStorage.getItem("nec_sports_active_nav");
-      if (savedNav) return savedNav;
+      if (currentUser?.role === ROLES.ADMIN && savedNav) return savedNav;
     } catch { }
     return getDefaultNav(currentUser?.role);
   });
@@ -98,47 +67,30 @@ function MainApp() {
     } catch { }
   };
 
-  const handleRoleChange = (newRole) => {
-    setActiveNav(getDefaultNav(newRole));
-  };
-
   useEffect(() => {
-    const role = currentUser?.role || ROLES.PUBLIC;
+    const isPublicPage = activeNav.startsWith("public_") || activeNav.startsWith("team_");
+    if (isPublicPage || activeNav === "login") return;
 
-    // Public guests must never stay on protected routes (settings, notifications, admin/coord/player dashboards)
-    if (role === ROLES.PUBLIC) {
-      const isPublicRoute = activeNav.startsWith("public_") || activeNav.startsWith("team_") || activeNav === "login" || activeNav === "signup" || activeNav === "oauth_callback";
-      if (!isPublicRoute) {
-        setActiveNav("public_home");
-      }
+    if (currentUser?.role !== ROLES.ADMIN) {
+      setActiveNav("public_home");
       return;
     }
 
-    if (activeNav === "event_competitions" && [ROLES.ADMIN,ROLES.PRESIDENT,ROLES.COORDINATOR,ROLES.CAPTAIN,ROLES.SCORE_UPDATER].includes(role)) return;
-
-    // Authenticated users can view shared routes
-    if (activeNav === "settings" || activeNav === "login" || activeNav === "signup" || activeNav === "oauth_callback" || activeNav === "notifications" || activeNav === "player_notifs" || activeNav.startsWith("team_profile_")) return;
-
-    if (role === ROLES.ADMIN && activeNav !== "college_teams" && !["coord_score_entry", "coord_score_sheet"].includes(activeNav) && !activeNav.startsWith("admin_") && !activeNav.startsWith("public_") && !activeNav.startsWith("team_")) {
-      setActiveNav("admin_dash");
-    } else if (role === ROLES.PRESIDENT && !activeNav.startsWith("president_") && activeNav !== "college_teams" && !["admin_tournaments", "admin_sports", "admin_events", "admin_teams", "admin_matches", "admin_venues", "admin_levels", "admin_reports"].includes(activeNav) && !activeNav.startsWith("public_") && !activeNav.startsWith("team_")) {
-      setActiveNav("president_dash");
-    } else if (role === ROLES.COORDINATOR && !activeNav.startsWith("coord_") && !activeNav.startsWith("public_") && !activeNav.startsWith("team_")) {
-      setActiveNav("coord_dash");
-    } else if (role === ROLES.CAPTAIN && activeNav !== "coord_attendance" && !activeNav.startsWith("captain_") && activeNav !== "coord_matches" && !activeNav.startsWith("public_") && !activeNav.startsWith("team_")) {
-      setActiveNav("captain_dash");
-    } else if (role === ROLES.SCORE_UPDATER && activeNav !== "coord_score_entry" && activeNav !== "coord_score_sheet" && activeNav !== "coord_matches" && !activeNav.startsWith("public_")) {
-      setActiveNav("coord_score_entry");
-    } else if (role === ROLES.PLAYER && !activeNav.startsWith("player_") && !activeNav.startsWith("public_") && !activeNav.startsWith("team_")) {
-      setActiveNav("player_dash");
+    if (["coord_score_entry", "coord_score_sheet"].includes(activeNav)) {
+      setActiveNav(activeNav.replace("coord_", "admin_"));
+      return;
     }
+
+    const isAdminPage = activeNav.startsWith("admin_")
+      || ["college_teams", "event_competitions", "notifications", "settings"].includes(activeNav);
+    if (!isAdminPage) setActiveNav("admin_dash");
   }, [currentUser?.role, activeNav]);
 
   const renderContent = () => {
     const defaultNav = getDefaultNav(currentUser?.role);
     const redirectNav = () => setActiveNav(defaultNav);
 
-    if (activeNav === "login" || activeNav === "signup") {
+    if (activeNav === "login") {
       return (
         <LoginPage
           onLoginSuccess={(userObj) => {
@@ -146,22 +98,6 @@ function MainApp() {
             setActiveNav(getDefaultNav(role));
           }}
           onNavigate={(nav) => setActiveNav(nav)}
-        />
-      );
-    }
-
-    if (activeNav === "oauth_callback") {
-      return (
-        <OAuthCallbackPage
-          onLoginSuccess={(userObj) => {
-            window.history.replaceState({}, document.title, "/");
-            const role = userObj?.role || currentUser?.role;
-            setActiveNav(getDefaultNav(role));
-          }}
-          onNavigate={(nav) => {
-            window.history.replaceState({}, document.title, "/");
-            setActiveNav(nav);
-          }}
         />
       );
     }
@@ -201,13 +137,13 @@ function MainApp() {
         );
       case "admin_sports":
         return (
-          <ProtectedRoute allowedRoles={[ROLES.ADMIN, ROLES.PRESIDENT]} onRedirectPublic={redirectNav}>
+          <ProtectedRoute allowedRoles={[ROLES.ADMIN]} onRedirectPublic={redirectNav}>
             <SportsCatalog />
           </ProtectedRoute>
         );
       case "admin_tournaments":
         return (
-          <ProtectedRoute allowedRoles={[ROLES.ADMIN, ROLES.PRESIDENT]} onRedirectPublic={redirectNav}>
+          <ProtectedRoute allowedRoles={[ROLES.ADMIN]} onRedirectPublic={redirectNav}>
             <TournamentsManager />
           </ProtectedRoute>
         );
@@ -219,20 +155,20 @@ function MainApp() {
         );
       case "admin_events":
         return (
-          <ProtectedRoute allowedRoles={[ROLES.ADMIN, ROLES.PRESIDENT]} onRedirectPublic={redirectNav}>
+          <ProtectedRoute allowedRoles={[ROLES.ADMIN]} onRedirectPublic={redirectNav}>
             <EventsManager />
           </ProtectedRoute>
         );
       case "admin_teams":
         return (
-          <ProtectedRoute allowedRoles={[ROLES.ADMIN, ROLES.PRESIDENT]} onRedirectPublic={redirectNav}>
+          <ProtectedRoute allowedRoles={[ROLES.ADMIN]} onRedirectPublic={redirectNav}>
             <TeamsManager />
           </ProtectedRoute>
         );
 
       case "admin_levels":
         return (
-          <ProtectedRoute allowedRoles={[ROLES.ADMIN, ROLES.PRESIDENT]} onRedirectPublic={redirectNav} routeId="admin_levels">
+          <ProtectedRoute allowedRoles={[ROLES.ADMIN]} onRedirectPublic={redirectNav} routeId="admin_levels">
             <CompetitionLevelsManager />
           </ProtectedRoute>
         );
@@ -247,7 +183,7 @@ function MainApp() {
       case "admin_staff":
       case "admin_appointments":
         return (
-          <ProtectedRoute allowedRoles={[ROLES.ADMIN, ROLES.PRESIDENT]} onRedirectPublic={redirectNav} routeId="admin_appointments">
+          <ProtectedRoute allowedRoles={[ROLES.ADMIN]} onRedirectPublic={redirectNav} routeId="admin_appointments">
             <AppointmentsManager />
           </ProtectedRoute>
         );
@@ -259,13 +195,13 @@ function MainApp() {
         );
       case "admin_matches":
         return (
-          <ProtectedRoute allowedRoles={[ROLES.ADMIN, ROLES.PRESIDENT]} onRedirectPublic={redirectNav} routeId="admin_matches">
+          <ProtectedRoute allowedRoles={[ROLES.ADMIN]} onRedirectPublic={redirectNav} routeId="admin_matches">
             <MatchesManager />
           </ProtectedRoute>
         );
       case "admin_venues":
         return (
-          <ProtectedRoute allowedRoles={[ROLES.ADMIN, ROLES.PRESIDENT]} onRedirectPublic={redirectNav} routeId="admin_matches">
+          <ProtectedRoute allowedRoles={[ROLES.ADMIN]} onRedirectPublic={redirectNav} routeId="admin_matches">
             <MatchesManager />
           </ProtectedRoute>
         );
@@ -283,7 +219,7 @@ function MainApp() {
         );
       case "admin_reports":
         return (
-          <ProtectedRoute allowedRoles={[ROLES.ADMIN, ROLES.PRESIDENT]} onRedirectPublic={redirectNav}>
+          <ProtectedRoute allowedRoles={[ROLES.ADMIN]} onRedirectPublic={redirectNav}>
             <ReportsManager />
           </ProtectedRoute>
         );
@@ -294,126 +230,30 @@ function MainApp() {
           </ProtectedRoute>
         );
 
-      // Protected Coordinator Routes
-      case "coord_dept_teams":
-        return (
-          <ProtectedRoute allowedRoles={[ROLES.ADMIN, ROLES.COORDINATOR]} onRedirectPublic={redirectNav}>
-            <DepartmentTeams />
-          </ProtectedRoute>
-        );
-      case "coord_dash":
-        return (
-          <ProtectedRoute allowedRoles={[ROLES.ADMIN, ROLES.COORDINATOR]} onRedirectPublic={redirectNav}>
-            <CoordinatorDashboard onNavigate={(nav) => setActiveNav(nav)} />
-          </ProtectedRoute>
-        );
-      case "coord_players":
-        return (
-          <ProtectedRoute allowedRoles={[ROLES.ADMIN, ROLES.COORDINATOR]} onRedirectPublic={redirectNav}>
-            <RosterManager />
-          </ProtectedRoute>
-        );
-      case "coord_event_reg":
-        return (
-          <ProtectedRoute allowedRoles={[ROLES.ADMIN, ROLES.COORDINATOR]} onRedirectPublic={redirectNav}>
-            <EventRegistration />
-          </ProtectedRoute>
-        );
-      case "coord_matches":
-        return <RoleFixtures />;
-      case "president_dash":
-      case "president_od":
-        return (
-          <ProtectedRoute allowedRoles={[ROLES.ADMIN, ROLES.PRESIDENT]} onRedirectPublic={redirectNav}>
-            <PresidentDashboard onSelectNav={(nav) => setActiveNav(nav)} />
-          </ProtectedRoute>
-        );
       case "event_competitions":
-        return <ProtectedRoute allowedRoles={[ROLES.ADMIN,ROLES.PRESIDENT,ROLES.COORDINATOR,ROLES.CAPTAIN,ROLES.SCORE_UPDATER]} onRedirectPublic={redirectNav}><CompetitionWorkspace /></ProtectedRoute>;
+        return <ProtectedRoute allowedRoles={[ROLES.ADMIN]} onRedirectPublic={redirectNav}><CompetitionWorkspace /></ProtectedRoute>;
       case "college_teams":
         return (
-          <ProtectedRoute allowedRoles={[ROLES.ADMIN, ROLES.PRESIDENT]} onRedirectPublic={redirectNav}>
+          <ProtectedRoute allowedRoles={[ROLES.ADMIN]} onRedirectPublic={redirectNav}>
             <CollegeTeamBuilder />
           </ProtectedRoute>
         );
 
       case "admin_score_entry":
-      case "coord_score_entry":
         return (
-          <ProtectedRoute allowedRoles={[ROLES.ADMIN, ROLES.SCORE_UPDATER]} onRedirectPublic={redirectNav}>
+          <ProtectedRoute allowedRoles={[ROLES.ADMIN]} onRedirectPublic={redirectNav}>
             <ScoreEntry onNavigate={(nav) => setActiveNav(nav)} />
           </ProtectedRoute>
         );
       case "admin_score_sheet":
-      case "coord_score_sheet":
         return (
-          <ProtectedRoute allowedRoles={[ROLES.ADMIN, ROLES.SCORE_UPDATER]} onRedirectPublic={redirectNav}>
+          <ProtectedRoute allowedRoles={[ROLES.ADMIN]} onRedirectPublic={redirectNav}>
             <ScoreSheet onNavigate={(nav) => setActiveNav(nav)} />
           </ProtectedRoute>
         );
-      case "coord_attendance":
-        return (
-          <ProtectedRoute allowedRoles={[ROLES.ADMIN, ROLES.COORDINATOR, ROLES.CAPTAIN]} onRedirectPublic={redirectNav}>
-            <AttendanceMarker />
-          </ProtectedRoute>
-        );
-      case "coord_od":
-        return (
-          <ProtectedRoute allowedRoles={[ROLES.ADMIN, ROLES.COORDINATOR]} onRedirectPublic={redirectNav} routeId="coord_od">
-            <ODRequestPanel />
-          </ProtectedRoute>
-        );
-      case "coord_media":
-        return (
-          <ProtectedRoute allowedRoles={[ROLES.ADMIN, ROLES.COORDINATOR]} onRedirectPublic={redirectNav}>
-            <GalleryManager />
-          </ProtectedRoute>
-        );
-
-      // Protected Captain Routes
-      case "captain_roster":
-      case "captain_my_roster":
-        return (
-          <ProtectedRoute allowedRoles={[ROLES.ADMIN, ROLES.CAPTAIN]} onRedirectPublic={redirectNav}>
-            <MyRoster />
-          </ProtectedRoute>
-        );
-      case "captain_dash":
-        return (
-          <ProtectedRoute allowedRoles={[ROLES.ADMIN, ROLES.CAPTAIN]} onRedirectPublic={redirectNav}>
-            <CaptainDashboard onNavigate={(nav) => setActiveNav(nav)} />
-          </ProtectedRoute>
-        );
-
-      // Protected Player Routes
-      case "player_dash":
-        return (
-          <ProtectedRoute allowedRoles={[ROLES.ADMIN, ROLES.COORDINATOR, ROLES.CAPTAIN, ROLES.PLAYER]} onRedirectPublic={redirectNav}>
-            <PlayerDashboard onNavigate={(nav) => setActiveNav(nav)} />
-          </ProtectedRoute>
-        );
-      case "player_team":
-        return (
-          <ProtectedRoute allowedRoles={[ROLES.ADMIN, ROLES.COORDINATOR, ROLES.CAPTAIN, ROLES.PLAYER]} onRedirectPublic={redirectNav}>
-            <PlayerTeam />
-          </ProtectedRoute>
-        );
-      case "player_matches":
-        return (
-          <ProtectedRoute allowedRoles={[ROLES.ADMIN, ROLES.COORDINATOR, ROLES.CAPTAIN, ROLES.PLAYER]} onRedirectPublic={redirectNav}>
-            <PlayerMatches />
-          </ProtectedRoute>
-        );
-      case "player_performance":
-        return (
-          <ProtectedRoute allowedRoles={[ROLES.ADMIN, ROLES.COORDINATOR, ROLES.CAPTAIN, ROLES.PLAYER]} onRedirectPublic={redirectNav}>
-            <PlayerPerformanceReport />
-          </ProtectedRoute>
-        );
       case "notifications":
-      case "player_notifs":
         return (
-          <ProtectedRoute allowedRoles={[ROLES.ADMIN, ROLES.PRESIDENT, ROLES.COORDINATOR, ROLES.CAPTAIN, ROLES.SCORE_UPDATER, ROLES.PLAYER]} onRedirectPublic={redirectNav}>
+          <ProtectedRoute allowedRoles={[ROLES.ADMIN]} onRedirectPublic={redirectNav}>
             <PlayerNotifications />
           </ProtectedRoute>
         );
@@ -425,10 +265,9 @@ function MainApp() {
           </ProtectedRoute>
         );
 
-      // Settings — accessible to all logged-in roles
       case "settings":
         return (
-          <ProtectedRoute allowedRoles={[ROLES.ADMIN, ROLES.PRESIDENT, ROLES.COORDINATOR, ROLES.CAPTAIN, ROLES.SCORE_UPDATER, ROLES.PLAYER]} onRedirectPublic={redirectNav}>
+          <ProtectedRoute allowedRoles={[ROLES.ADMIN]} onRedirectPublic={redirectNav}>
             <SettingsPage onNavigate={(nav) => setActiveNav(nav)} />
           </ProtectedRoute>
         );
@@ -443,7 +282,7 @@ function MainApp() {
   };
 
   return (
-    <AppShell activeNav={activeNav} onSelectNav={(navId) => setActiveNav(navId)} onRoleChange={handleRoleChange}>
+    <AppShell activeNav={activeNav} onSelectNav={(navId) => setActiveNav(navId)}>
       <TranslationLoadingBar />
       <SessionTimeoutBanner />
       <ErrorBoundary onNavigate={() => setActiveNav(getDefaultNav(currentUser?.role))}>

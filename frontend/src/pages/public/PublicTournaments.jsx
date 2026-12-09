@@ -26,7 +26,7 @@ function formatDate(dateStr) {
   }
 }
 
-import { HostSchedule, StudentEventEnrollment, isInterCollege } from "../../components/common/EventEnrollment";
+import { HostSchedule, isInterCollege } from "../../components/common/EventEnrollment";
 
 export default function PublicTournaments({ onNavigate }) {
   const [scope, setScope] = useState("ALL"); // 'ALL', 'Intramural', 'Inter-Collegiate'
@@ -611,9 +611,6 @@ export default function PublicTournaments({ onNavigate }) {
                                 )}
                               </div>
                               {isInterCollege(tournamentDetail.tournament) && <HostSchedule url={ev.host_schedule_url} />}
-                              {Boolean(ev.student_applications_enabled) && (
-                                <StudentEventEnrollment event={ev} onSignIn={() => onNavigate("login")} />
-                              )}
                             </div>
                             <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
                               {ev.competition_format && (

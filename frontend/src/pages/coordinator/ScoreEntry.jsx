@@ -235,9 +235,9 @@ export default function ScoreEntry({ onNavigate }) {
     sessionStorage.setItem("nec_sports_selected_match_id", m.id);
     sessionStorage.setItem("nec_sports_selected_match", JSON.stringify(m));
     if (onNavigate) {
-      onNavigate("coord_score_sheet");
+      onNavigate("admin_score_sheet");
     } else {
-      sessionStorage.setItem("nec_sports_active_nav", "coord_score_sheet");
+      sessionStorage.setItem("nec_sports_active_nav", "admin_score_sheet");
       window.location.reload();
     }
   };

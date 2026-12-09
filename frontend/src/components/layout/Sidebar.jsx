@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
-  LayoutDashboard, Trophy, Calendar, Users, CheckSquare, Building2, FileText,
-  Megaphone, Radio, Image, Award, UserCheck, X, Edit3, BellRing, Home, Shield, Settings,
+  LayoutDashboard, Trophy, Calendar, Users, Building2, FileText,
+  Megaphone, Radio, Image, Award, UserCheck, X, Edit3, Home, Shield, Settings,
   LogIn, FileCheck, ChevronDown, ChevronLeft, ChevronRight, Sun, Moon, User, LogOut
 } from "lucide-react";
 import { useAuth, ROLES } from "../../context/AuthContext";
@@ -116,97 +116,13 @@ export default function Sidebar({
           }
         ];
 
-      case ROLES.COORDINATOR:
-        return [
-          { category: t.navCoordPortal, items: [{ id: "coord_dash", label: t.dashboard, icon: LayoutDashboard }] },
-          {
-            category: t.navSquadEvents,
-            items: [
-              { id: "coord_players", label: t.playerRoster, icon: Users },
-              { id: "coord_dept_teams", label: "Sport Captains", icon: Award },
-              { id: "coord_event_reg", label: t.eventRegistration, icon: CheckSquare },
-              { id: "coord_matches", label: t.departmentMatches, icon: Calendar },
-              { id: "notifications", label: t.notifications, icon: BellRing }
-            ]
-          },
-          {
-            category: t.navMatchDayActions,
-            items: [
-              { id: "event_competitions", label: "Event Competitions", icon: Trophy },
-              { id: "coord_attendance", label: t.squadAttendance, icon: UserCheck },
-              { id: "coord_media", label: t.mediaUpload, icon: Image },
-              { id: "coord_od", label: "On Duty Requests", icon: FileText }
-            ]
-          }
-        ];
-
-      case ROLES.PRESIDENT:
-        return [
-          { category: "President Portal", items: [{ id: "president_dash", label: "College Sports Overview", icon: LayoutDashboard }] },
-          {
-            category: "Outer-College Competitions",
-            items: [
-              { id: "college_teams", label: "Outer-College Teams", icon: Building2 },
-              { id: "admin_tournaments", label: "Tournaments", icon: Calendar },
-              { id: "admin_sports", label: "Sports", icon: Trophy },
-              { id: "admin_events", label: "Events", icon: Award },
-              { id: "admin_teams", label: "Teams", icon: Users },
-              { id: "admin_matches", label: "Matches", icon: Calendar },
-              { id: "admin_reports", label: "Reports", icon: FileText },
-              { id: "president_od", label: "OD Information Matrix", icon: FileText },
-              { id: "notifications", label: t.notifications || "Notifications", icon: BellRing }
-            ]
-          }
-        ];
-
-      case ROLES.SCORE_UPDATER:
-        return [
-          { category: "Score Operations", items: [{ id: "coord_score_entry", label: "Sports Score Board", icon: Edit3 }, { id: "event_competitions", label: "Event Results", icon: Trophy }] },
-          {
-            category: "Matches",
-            items: [
-              { id: "coord_matches", label: "All Scheduled & Ongoing", icon: Calendar },
-              { id: "notifications", label: t.notifications || "Notifications", icon: BellRing }
-            ]
-          }
-        ];
-
-      case ROLES.CAPTAIN:
-        return [
-          { category: "Captain Portal", items: [{ id: "captain_dash", label: "Captain Workspace", icon: Trophy }] },
-          {
-            category: "Squad & Fixtures",
-            items: [
-              { id: "event_competitions", label: "Event Competitions", icon: Trophy },
-              { id: "coord_attendance", label: "Attendance", icon: UserCheck },
-              { id: "captain_roster", label: "My Sports Squad", icon: Users },
-              { id: "coord_matches", label: "Tournament Fixtures", icon: Calendar },
-              { id: "notifications", label: t.notifications || "Notifications", icon: BellRing }
-            ]
-          }
-        ];
-
-      case ROLES.PLAYER:
-        return [
-          { category: t.navPlayerPortal, items: [{ id: "player_dash", label: t.dashboard, icon: LayoutDashboard }] },
-          {
-            category: t.navMySports,
-            items: [
-              { id: "player_team", label: t.myTeam, icon: Users },
-              { id: "player_matches", label: t.myFixtures, icon: Calendar },
-              { id: "player_performance", label: "Performance Report", icon: Award },
-              { id: "notifications", label: t.notifications, icon: BellRing }
-            ]
-          }
-        ];
-
       case ROLES.PUBLIC:
       default:
         return [
           {
             category: t.navPublicPortal,
             items: [
-              { id: "public_home", label: t.home, icon: Home },
+              { id: "public_home", label: "General Dashboard", icon: Home },
               { id: "public_tournaments", label: "Tournaments & Events", icon: Trophy },
               { id: "public_live", label: t.liveScores, icon: Radio },
               { id: "public_fixtures", label: t.fixtures, icon: Calendar },
@@ -214,7 +130,7 @@ export default function Sidebar({
               { id: "public_od_list", label: "OD Verification", icon: FileCheck },
               { id: "public_gallery", label: t.gallery, icon: Image },
               { id: "public_announcements", label: t.announcements, icon: Megaphone },
-              { id: "login", label: t.login || "Portal Sign In", icon: LogIn }
+              { id: "login", label: "System Admin Sign In", icon: LogIn }
             ]
           }
         ];
@@ -402,16 +318,16 @@ export default function Sidebar({
                 type="button"
                 className="nec-sidebar-profile nec-sidebar-signin"
                 onClick={() => activate("login")}
-                aria-label="Sign in to the sports portal"
+                aria-label="System Admin Sign In"
               >
                 <span className="nec-sidebar-avatar" aria-hidden="true"><LogIn size={16} /></span>
                 {showLabel && (
                   <span className="nec-sidebar-profile-text">
-                    <span className="nec-sidebar-profile-name">Sign in</span>
+                    <span className="nec-sidebar-profile-name">System Admin Sign In</span>
                     <span className="nec-sidebar-profile-sub">Sports portal</span>
                   </span>
                 )}
-                {!showLabel && <span className="nec-rail-tooltip" aria-hidden="true">Sign in</span>}
+                {!showLabel && <span className="nec-rail-tooltip" aria-hidden="true">System Admin Sign In</span>}
               </button>
             )) : (
               <div className="nec-sidebar-user-card" title={profileName}>

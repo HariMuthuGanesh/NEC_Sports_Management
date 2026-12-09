@@ -18,7 +18,7 @@ export const validateLoginInput = (req, res, next) => {
     if (!id || typeof id !== 'string') {
         return res.status(400).json({
             success: false,
-            error: { code: 'INVALID_INPUT', message: 'User ID / Roll Number is required.' }
+            error: { code: 'INVALID_INPUT', message: 'Admin username or email is required.' }
         });
     }
 
