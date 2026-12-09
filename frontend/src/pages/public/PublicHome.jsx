@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { publicApi } from "../../services/api/apiServices";
 import { useAuth, ROLES } from "../../context/AuthContext";
 import { Card, StatCard } from "../../components/common/Card";
+import { Modal } from "../../components/common/Modal";
 import Badge from "../../components/common/Badge";
 import Button from "../../components/common/Button";
 import ErrorState from "../../components/common/ErrorState";
@@ -46,6 +47,8 @@ function formatTime(dateStr) {
 export default function PublicHome({ onNavigate }) {
   const { t, currentUser } = useAuth();
   const [scope, setScope] = useState("ALL"); // 'ALL', 'Intramural', 'Inter-Collegiate'
+
+  const [selectedAnnouncement, setSelectedAnnouncement] = useState(null);
 
   const fetchHomeSummary = async () => {
     return await publicApi.getHomeSummary({ scope });
@@ -605,35 +608,38 @@ export default function PublicHome({ onNavigate }) {
             />
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-              {announcements.map((ann, idx) => {
-                const isUrgent = ann.priority === "Urgent" || ann.priority === "High";
-                return (
-                  <div
-                    key={ann.announcement_id || idx}
-                    style={{
-                      padding: "12px 16px",
-                      borderRadius: "10px",
-                      border: "1px solid var(--nec-border)",
-                      background: "var(--nec-surface)"
-                    }}
-                  >
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "4px" }}>
-                      <Badge variant={isUrgent ? "danger" : "default"} style={{ fontSize: "0.7rem", fontWeight: 700 }}>
-                        {isUrgent ? "⚠️ High Priority" : ann.category || "Notice"}
-                      </Badge>
-                      <span style={{ fontSize: "0.75rem", color: "var(--nec-text-muted)" }}>
-                        {formatDate(ann.created_at || ann.published_at)}
-                      </span>
-                    </div>
-                    <h4 style={{ margin: "4px 0", fontSize: "0.95rem", fontWeight: 700, color: "var(--nec-text-main)" }}>
-                      {ann.title}
-                    </h4>
-                    <p style={{ margin: 0, fontSize: "0.82rem", color: "var(--nec-text-muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                      {ann.content}
-                    </p>
-                  </div>
-                );
-              })}
+              {announcements.map((announcement, index) => (
+                <button
+                  key={announcement.announcement_id || index}
+                  type="button"
+                  onClick={() => setSelectedAnnouncement(announcement)}
+                  style={{
+                    display: "block",
+                    width: "100%",
+                    minWidth: 0,
+                    padding: "12px 16px",
+                    borderRadius: "10px",
+                    border: "1px solid var(--nec-border)",
+                    background: "var(--nec-surface)",
+                    textAlign: "left",
+                    font: "inherit",
+                    cursor: "pointer"
+                  }}
+                >
+                  <span style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
+                    <Badge variant="default">{announcement.category || "Notice"}</Badge>
+                    <span style={{ fontSize: "0.75rem", color: "var(--nec-text-muted)" }}>
+                      {formatDate(announcement.published_at || announcement.created_at)}
+                    </span>
+                  </span>
+                  <span style={{ display: "block", margin: "4px 0", fontWeight: 700, color: "var(--nec-text-main)" }}>
+                    {announcement.title}
+                  </span>
+                  <span style={{ display: "block", fontSize: "0.82rem", color: "var(--nec-text-muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {announcement.content}
+                  </span>
+                </button>
+              ))}
             </div>
           )}
         </div>
@@ -746,6 +752,14 @@ export default function PublicHome({ onNavigate }) {
           <div>Public Guest Portal • Read-Only Access</div>
         </div>
       </footer>
+
+      {selectedAnnouncement && (
+        <Modal isOpen title={selectedAnnouncement.title} onClose={() => setSelectedAnnouncement(null)}>
+          <p style={{ margin: 0, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+            {selectedAnnouncement.content}
+          </p>
+        </Modal>
+      )}
     </div>
   );
 }

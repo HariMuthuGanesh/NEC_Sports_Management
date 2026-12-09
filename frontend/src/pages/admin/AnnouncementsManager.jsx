@@ -219,7 +219,7 @@ export default function AnnouncementsManager() {
 
   const handleSubmit = async (chosenStatus) => {
     if (!formData.title.trim() || !formData.content.trim()) {
-      toast.error("Please fill in both title and announcement details.");
+      toast.error("Please fill in both title and description.");
       return;
     }
 
@@ -692,12 +692,13 @@ export default function AnnouncementsManager() {
 
           {/* 3. Body */}
           <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
-            <label className="nec-form-label" style={{ display: "block", margin: 0 }}>Announcement Body / Content *</label>
+            <label htmlFor="announcement-description" className="nec-form-label" style={{ display: "block", margin: 0 }}>Description *</label>
             <textarea
+              id="announcement-description"
               required
               className="nec-input"
               style={{ width: "100%", boxSizing: "border-box", minHeight: "120px", resize: "vertical" }}
-              placeholder="Enter comprehensive announcement content..."
+              placeholder="Enter the description for this announcement."
               value={formData.content}
               onChange={(e) => setFormData(prev => ({ ...prev, content: e.target.value }))}
             />

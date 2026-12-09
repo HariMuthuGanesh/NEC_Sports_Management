@@ -37,7 +37,6 @@ function formatDateTime(val) {
 }
 
 export default function PublicFixtures({ departmentCode, onNavigate }) {
-  const [scope, setScope] = useState("Intramural");
   const [statusTab, setStatusTab] = useState("UPCOMING"); // 'UPCOMING', 'TODAY', 'LIVE', 'ALL'
   const [userSelectedTab, setUserSelectedTab] = useState(false);
   const [viewMode, setViewMode] = useState("table"); // 'table' | 'bracket'
@@ -53,39 +52,36 @@ export default function PublicFixtures({ departmentCode, onNavigate }) {
   const fetchMatches = useCallback(async () => {
     const params = {
       includeCompetitions: true,
-      ...(scope === "ALL" ? {} : { scope })
+      scope: "Intramural"
     };
     const res = await matchesApi.getMatches(params);
     return Array.isArray(res) ? res : [];
-  }, [scope]);
+  }, []);
 
   const { data: rawMatches, loading, error, refetch } = useAutoRefresh(fetchMatches, {
     interval: 15000,
-    deps: [scope, departmentCode]
+    deps: [departmentCode]
   });
 
   // Fetch tournaments list for the filter
   useEffect(() => {
-    tournamentsApi.getTournaments({ scope: scope === "ALL" ? "" : scope })
+    tournamentsApi.getTournaments({ scope: "Intramural" })
       .then(res => {
         const list = Array.isArray(res) ? res : (res?.items || res?.data || []);
         setTournaments(list);
       })
       .catch(() => setTournaments([]));
-  }, [scope]);
+  }, []);
 
   // Fetch events list for tournament-specific filtering
   useEffect(() => {
-    const params = {};
-    if (selectedTournament !== "ALL") params.tournamentId = selectedTournament;
-    if (scope !== "ALL") params.scope = scope;
-    eventsApi.getEvents(params)
+    eventsApi.getEvents({ scope: "Intramural" })
       .then(res => {
         const list = Array.isArray(res) ? res : (res?.items || res?.data || []);
         setEventsList(list);
       })
       .catch(() => setEventsList([]));
-  }, [selectedTournament, scope]);
+  }, []);
 
   const allMatches = useMemo(() => rawMatches || [], [rawMatches]);
   const todayStr = useMemo(() => new Date().toISOString().slice(0, 10), []);
@@ -104,7 +100,9 @@ export default function PublicFixtures({ departmentCode, onNavigate }) {
   const availableEvents = useMemo(() => {
     const map = new Map();
     eventsList.forEach(ev => {
-      const id = String(ev.event_id || ev.id);
+      const eventId = ev.event_id || ev.id;
+      if (!eventId) return;
+      const id = String(eventId);
       map.set(id, { id, name: ev.name || ev.title, tournamentId: String(ev.tournament_id || ev.tournamentId || "") });
     });
     allMatches.forEach(m => {
@@ -117,7 +115,7 @@ export default function PublicFixtures({ departmentCode, onNavigate }) {
 
     let list = Array.from(map.values());
     if (selectedTournament !== "ALL") {
-      list = list.filter(ev => !ev.tournamentId || ev.tournamentId === String(selectedTournament));
+      list = list.filter(ev => ev.tournamentId === selectedTournament);
     }
     return list.sort((a, b) => (a.name || "").localeCompare(b.name || ""));
   }, [eventsList, allMatches, selectedTournament]);
@@ -140,6 +138,7 @@ export default function PublicFixtures({ departmentCode, onNavigate }) {
   const handleTournamentChange = (tId) => {
     setSelectedTournament(tId);
     setSelectedEvent("ALL");
+    setSelectedRound("ALL");
   };
 
   const availableRounds = useMemo(() => {
@@ -447,44 +446,10 @@ export default function PublicFixtures({ departmentCode, onNavigate }) {
             {departmentCode ? `${departmentCode} Match Fixtures` : "Match Fixtures & Tournament Schedules"}
           </h2>
           <p className="nec-page-desc" style={{ margin: 0 }}>
-            Master match timetable for all collegiate competitions, league matches, playoffs, and championship finals.
+            Intra College match schedules, results, and tournament brackets.
           </p>
         </div>
 
-        {/* Scope Filter Switcher */}
-        <div style={{
-          display: "inline-flex",
-          background: "var(--nec-surface-raised)",
-          padding: "4px",
-          borderRadius: "10px",
-          gap: "4px",
-          border: "1px solid var(--nec-border)"
-        }}>
-          {[
-            { id: "ALL", label: "All" },
-            { id: "Intramural", label: "Intra College" },
-            { id: "Inter-Collegiate", label: "Inter College" }
-          ].map(tab => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setScope(tab.id)}
-              style={{
-                padding: "6px 14px",
-                border: "none",
-                borderRadius: "7px",
-                fontWeight: 700,
-                fontSize: "0.82rem",
-                cursor: "pointer",
-                background: scope === tab.id ? "var(--nec-blue-accent, #0274be)" : "transparent",
-                color: scope === tab.id ? "#fff" : "var(--nec-text-muted)",
-                transition: "all 0.15s ease"
-              }}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
       </div>
 
       {/* Schedule Tabs & View Mode Switcher */}
@@ -611,7 +576,7 @@ export default function PublicFixtures({ departmentCode, onNavigate }) {
             <select
               className="nec-fixture-select"
               value={selectedEvent}
-              onChange={(e) => setSelectedEvent(e.target.value)}
+              onChange={(e) => { setSelectedEvent(e.target.value); setSelectedRound("ALL"); }}
               style={{
                 padding: "6px 10px",
                 borderRadius: "6px",
@@ -703,16 +668,14 @@ export default function PublicFixtures({ departmentCode, onNavigate }) {
         <Card style={{ padding: "48px 24px", textAlign: "center" }}>
           <Calendar size={48} style={{ color: "var(--nec-text-muted)", margin: "0 auto 16px" }} />
           <h3 style={{ margin: "0 0 8px", color: "var(--nec-text-main)" }}>
-            {scope === "Inter-Collegiate" ? "No Inter College fixtures listed"
-              : statusTab === "UPCOMING" ? "No Upcoming Matches Scheduled" : "No Matches Found for Current Filter"}
+            {statusTab === "UPCOMING" ? "No Upcoming Matches Scheduled" : "No Matches Found for Current Filter"}
           </h3>
           <p style={{ margin: 0, color: "var(--nec-text-muted)", maxWidth: "560px", marginInline: "auto" }}>
-            {scope === "Inter-Collegiate" ? "Host schedules are shared on the tournament’s event list when available."
-              : statusTab === "UPCOMING"
+            {statusTab === "UPCOMING"
               ? (liveCount > 0
                   ? `All upcoming fixtures have already commenced or concluded. There is currently ${liveCount} match live in progress and ${allMatches.length} overall fixtures available in the continuous master schedule.`
-                  : "All currently scheduled fixtures for this tournament or scope have concluded. You can inspect all past results or browse active tournaments.")
-              : "No fixtures match your current filter criteria. Try resetting filters or switching between Intra College and Inter College views."}
+                  : "All currently scheduled fixtures for this tournament have concluded. You can inspect all past results or browse active tournaments.")
+              : "No fixtures match your current filter criteria. Try clearing your filters."}
           </p>
           <div style={{ display: "flex", flexWrap: "wrap", gap: "10px", justifyContent: "center", marginTop: "20px" }}>
             {liveCount > 0 && statusTab !== "LIVE" && (

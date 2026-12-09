@@ -1,3 +1,4 @@
+import EventPlacementFields from "./EventPlacementFields";
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { eventsApi, sportsApi, tournamentsApi, competitionLevelsApi } from "../../services/api/apiServices";
 import { useToast } from "../../context/ToastContext";
@@ -143,6 +144,8 @@ export default function EventsManager() {
   // Initial Form Template
   const initialFormState = {
     tournamentId: "",
+    tournamentScope: "",
+    placementScoring: null,
     name: "",
     sportId: "",
     genderCategory: "Men",
@@ -219,7 +222,8 @@ export default function EventsManager() {
     setEditingEvent(null);
     const defaultTour = selectedTournamentFilter !== "ALL" 
       ? selectedTournamentFilter 
-      : (tournaments[0] ? String(tournaments[0].tournament_id || tournaments[0].id) : "");
+      : "";
+    const parent = tournaments.find(t => String(t.tournament_id || t.id) === defaultTour);
     const defaultSport = sports[0];
     const defaultPart = defaultSport?.sport_type || "Team";
     const suggested = deriveFormatSuggestion(defaultSport?.name, "", defaultPart);
@@ -227,6 +231,7 @@ export default function EventsManager() {
     setFormData({
       ...initialFormState,
       tournamentId: defaultTour,
+      tournamentScope: parent ? (parent.scope || "Intramural") : "",
       sportId: defaultSport ? String(defaultSport.sport_id) : "",
       participationType: defaultPart,
       competitionFormat: suggested.competitionFormat,
@@ -259,6 +264,8 @@ export default function EventsManager() {
 
     setFormData({
       tournamentId: String(ev.tournament_id || ev.tournamentId || ""),
+      tournamentScope: ev.tournament_scope || tournaments.find(t => String(t.tournament_id || t.id) === String(ev.tournament_id || ev.tournamentId))?.scope || "Intramural",
+      placementScoring: ev.placement_scoring || { kind: "Other" },
       name: ev.name || ev.title || "",
       sportId: String(ev.sport_id || ev.sportId || ""),
       genderCategory: ev.gender_category || ev.genderCategory || ev.category || "Men",
@@ -316,6 +323,8 @@ export default function EventsManager() {
     try {
       const payload = {
         tournament_id: Number(formData.tournamentId),
+        tournament_scope: formData.tournamentScope,
+        placement_scoring: formData.tournamentScope === "Intramural" ? formData.placementScoring : null,
         tournamentId: Number(formData.tournamentId),
         sport_id: Number(formData.sportId),
         sportId: Number(formData.sportId),
@@ -1116,6 +1125,16 @@ export default function EventsManager() {
             </div>
           )}
 
+          <label>
+            Competition scope
+            <select className="nec-input" required value={formData.tournamentScope}
+              onChange={e => setFormData(prev => ({ ...prev, tournamentScope: e.target.value, tournamentId: "", placementScoring: null }))}>
+              <option value="">Select Intra College or Inter College</option>
+              <option value="Intramural">Intra College</option>
+              <option value="Inter-Collegiate">Inter College</option>
+            </select>
+          </label>
+
           {/* Tournament Selection (Required) */}
           <div>
             <label style={{ display: "block", fontSize: "0.85rem", fontWeight: 700, marginBottom: "4px" }}>
@@ -1125,17 +1144,21 @@ export default function EventsManager() {
               className="nec-table-search-input"
               style={{ width: "100%", margin: 0 }}
               value={formData.tournamentId}
+              disabled={!formData.tournamentScope}
               onChange={(e) => setFormData(prev => ({ ...prev, tournamentId: e.target.value }))}
               required
             >
               <option value="">-- Select Parent Tournament --</option>
-              {tournaments.map(t => (
+              {tournaments.filter(t => (t.scope || "Intramural") === formData.tournamentScope).map(t => (
                 <option key={t.tournament_id || t.id} value={String(t.tournament_id || t.id)}>
                   {t.name || t.title} ({t.academicYear || t.academic_year || "Current"})
                 </option>
               ))}
             </select>
           </div>
+
+          <EventPlacementFields scope={formData.tournamentScope} value={formData.placementScoring}
+            onChange={value => setFormData(prev => ({ ...prev, placementScoring: value }))} />
 
           {/* Event Title */}
           <div>

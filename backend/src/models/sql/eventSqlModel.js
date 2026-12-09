@@ -1,5 +1,25 @@
 import pool from '../../config/db.js';
 
+function serializePlacementScoring(eventData, scope, existing) {
+    const error = (message) => Object.assign(new Error(message), { statusCode: 400 });
+    if (eventData.tournament_scope !== undefined && eventData.tournament_scope !== scope) {
+        throw error('The selected tournament does not match the competition scope.');
+    }
+    const scoring = eventData.placement_scoring;
+    if (scope !== 'Intramural' || scoring === null) return null;
+    if (scoring === undefined) return existing ? JSON.stringify(existing) : null;
+    if (scoring.kind === 'Other') return JSON.stringify({ kind: 'Other' });
+    if (scoring.kind !== 'Sports Meet' || !['podium', 'finalists'].includes(scoring.format)) {
+        throw error('Select Sports Meet or Other and choose a valid placement format.');
+    }
+    const count = scoring.format === 'podium' ? 3 : 2;
+    if (!Array.isArray(scoring.points) || scoring.points.length !== count ||
+        scoring.points.some(value => !Number.isInteger(value) || value < 0 || value > 999999)) {
+        throw error('Enter whole number points from 0 to 999999 for every placement.');
+    }
+    return JSON.stringify({ kind: scoring.kind, format: scoring.format, points: scoring.points });
+}
+
 export const getAllEvents = async (options = {}) => {
     try {
         const {
@@ -95,6 +115,7 @@ export const getAllEvents = async (options = {}) => {
                 e.tournament_id AS tournamentId,
                 t.scope AS tournament_scope,
                 e.student_applications_enabled,
+                e.placement_scoring,
                 e.host_schedule_url,
                 e.sport_id,
                 e.sport_id AS sportId,
@@ -184,6 +205,7 @@ export const getEventByIdSql = async (id) => {
             e.tournament_id AS tournamentId,
             t.scope AS tournament_scope,
             e.student_applications_enabled,
+            e.placement_scoring,
             e.host_schedule_url,
             e.sport_id,
             e.sport_id AS sportId,
@@ -259,7 +281,7 @@ export const createEventSql = async (eventData) => {
         throw Object.assign(new Error('A valid sport must be selected from the catalog.'), { statusCode: 400 });
     }
 
-    const [[tournament]] = await pool.execute('SELECT tournament_id, name, start_date, end_date FROM tournaments WHERE tournament_id = ?', [tourId]);
+    const [[tournament]] = await pool.execute('SELECT tournament_id, name, start_date, end_date, scope FROM tournaments WHERE tournament_id = ?', [tourId]);
     if (!tournament) throw Object.assign(new Error('Tournament not found.'), { statusCode: 404 });
 
     const [[sport]] = await pool.execute('SELECT min_players, max_players, sport_type FROM sports WHERE sport_id = ?', [sportId]);
@@ -345,14 +367,15 @@ export const createEventSql = async (eventData) => {
         else fixtureRequirement = 'Required';
     }
 
+    const placementScoring = serializePlacementScoring(eventData, tournament.scope || "Intramural");
     const sql = `
         INSERT INTO events (
             tournament_id, sport_id, name, category, gender_category, event_category, participation_type,
             competition_format, format_stage, fixture_requirement,
             registration_status, event_status, min_players, max_players, max_teams, duration_minutes,
-            start_time, end_time, reg_deadline, venue, rules, student_applications_enabled
+            start_time, end_time, reg_deadline, venue, rules, student_applications_enabled, placement_scoring
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `;
     const [result] = await pool.execute(sql, [
         tourId,
@@ -376,7 +399,8 @@ export const createEventSql = async (eventData) => {
         regDeadline,
         venue,
         rules,
-        eventData.student_applications_enabled === true
+        eventData.student_applications_enabled === true,
+        placementScoring
     ]);
     return result.insertId;
 };
@@ -427,13 +451,16 @@ export const updateEventSql = async (id, eventData) => {
     const regStatus = eventData.registration_status || eventData.registrationStatus || eventData.status || current.registration_status || 'Open';
     const eventStatus = eventData.event_status || eventData.eventStatus || current.event_status || 'Scheduled';
 
+    const [[tournament]] = await pool.execute('SELECT scope FROM tournaments WHERE tournament_id = ?', [tournamentId]);
+    if (!tournament) throw Object.assign(new Error('Tournament not found.'), { statusCode: 404 });
+    const placementScoring = serializePlacementScoring(eventData, tournament.scope || 'Intramural', current.placement_scoring);
     const sql = `
         UPDATE events
         SET tournament_id = ?, sport_id = ?, name = ?, category = ?, gender_category = ?, event_category = ?, participation_type = ?,
             competition_format = ?, format_stage = ?, fixture_requirement = ?,
             registration_status = ?, event_status = ?, min_players = ?, max_players = ?, max_teams = ?,
             duration_minutes = ?, start_time = ?, end_time = ?, reg_deadline = ?, venue = ?, rules = ?,
-            student_applications_enabled = ?
+            student_applications_enabled = ?, placement_scoring = ?
         WHERE event_id = ?
     `;
     const [result] = await pool.execute(sql, [
@@ -459,6 +486,7 @@ export const updateEventSql = async (id, eventData) => {
         venue,
         rules,
         eventData.student_applications_enabled === undefined ? current.student_applications_enabled : eventData.student_applications_enabled === true,
+        placementScoring,
         id
     ]);
 

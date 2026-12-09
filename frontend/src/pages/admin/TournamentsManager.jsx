@@ -1,3 +1,4 @@
+import EventPlacementFields from "./EventPlacementFields";
 import React, { useEffect, useState, useMemo, useCallback } from "react";
 import { 
   tournamentsApi, 
@@ -429,6 +430,7 @@ export default function TournamentsManager() {
     }
     setEventForm({
       name: ev.name || ev.title || "",
+      placementScoring: ev.placement_scoring || { kind: "Other" },
       sportId: String(ev.sport_id || ev.sportId || ""),
       genderCategory: ev.gender_category || ev.genderCategory || ev.category || "Men",
       eventCategory: ev.event_category || ev.eventCategory || "Inter-Department",
@@ -516,6 +518,8 @@ export default function TournamentsManager() {
       const payload = {
         tournament_id: tourId,
         tournamentId: tourId,
+        tournament_scope: selectedTournament.scope || "Intramural",
+        placement_scoring: (selectedTournament.scope || "Intramural") === "Intramural" ? eventForm.placementScoring : null,
         sport_id: Number(eventForm.sportId),
         sportId: Number(eventForm.sportId),
         name: eventForm.name.trim(),
@@ -1178,6 +1182,10 @@ export default function TournamentsManager() {
                 <span>{modalError}</span>
               </div>
             )}
+
+            <p>Competition scope: {selectedTournament?.scope === "Inter-Collegiate" ? "Inter College" : "Intra College"}</p>
+            <EventPlacementFields scope={selectedTournament?.scope || "Intramural"} value={eventForm.placementScoring}
+              onChange={value => setEventForm(prev => ({ ...prev, placementScoring: value }))} />
 
             <div>
               <label style={{ display: "block", fontSize: "0.85rem", fontWeight: 600, marginBottom: "4px" }}>

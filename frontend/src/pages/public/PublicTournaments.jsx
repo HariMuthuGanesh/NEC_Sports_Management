@@ -29,7 +29,6 @@ function formatDate(dateStr) {
 import { HostSchedule, isInterCollege } from "../../components/common/EventEnrollment";
 
 export default function PublicTournaments({ onNavigate }) {
-  const [scope, setScope] = useState("ALL"); // 'ALL', 'Intramural', 'Inter-Collegiate'
   const [tournaments, setTournaments] = useState([]);
   const [levels, setLevels] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -40,6 +39,10 @@ export default function PublicTournaments({ onNavigate }) {
   const [selectedLevel, setSelectedLevel] = useState("ALL");
   const [selectedStatus, setSelectedStatus] = useState("ALL");
   const [selectedYear, setSelectedYear] = useState("ALL");
+  const [tournamentFilter, setTournamentFilter] = useState("");
+  const [eventFilter, setEventFilter] = useState("");
+  const [eventOptions, setEventOptions] = useState(null);
+  const [eventsError, setEventsError] = useState(false);
 
   // Detail Modal state
   const [selectedTournamentId, setSelectedTournamentId] = useState(null);
@@ -52,7 +55,7 @@ export default function PublicTournaments({ onNavigate }) {
     setError(null);
     try {
       const [tourRes, levelsRes] = await Promise.all([
-        tournamentsApi.getTournaments({ scope: scope === "ALL" ? "" : scope }),
+        tournamentsApi.getTournaments(),
         competitionLevelsApi.list({ isActive: 1 }).catch(() => [])
       ]);
       const list = Array.isArray(tourRes) ? tourRes : (tourRes?.items || tourRes?.data || []);
@@ -64,11 +67,34 @@ export default function PublicTournaments({ onNavigate }) {
     } finally {
       setLoading(false);
     }
-  }, [scope]);
+  }, []);
 
   useEffect(() => {
     fetchTournamentsData();
   }, [fetchTournamentsData]);
+
+  useEffect(() => {
+    if (!tournamentFilter) return;
+    let active = true;
+    publicApi.getTournamentDetails(tournamentFilter).then(data => {
+      if (active) setEventOptions(data?.events || []);
+    }).catch(() => {
+      if (active) setEventsError(true);
+    });
+    return () => { active = false; };
+  }, [tournamentFilter]);
+
+  const changeTournament = (id) => {
+    if (id === tournamentFilter) return;
+    setTournamentFilter(id);
+    setEventFilter("");
+    setEventOptions(null);
+    setEventsError(false);
+  };
+
+  const displayedEvents = (tournamentDetail?.events || []).filter(
+    event => !eventFilter || String(event.event_id || event.id) === eventFilter
+  );
 
   // Open detail modal
   const openDetail = async (tourId) => {
@@ -104,9 +130,7 @@ export default function PublicTournaments({ onNavigate }) {
   // Filtered list
   const filteredTournaments = useMemo(() => {
     return tournaments.filter(t => {
-      const tScope = t.scope || t.tournament_scope || "Intramural";
-      if (scope !== "ALL" && tScope !== scope) return false;
-
+      if (tournamentFilter && String(t.tournament_id || t.id) !== tournamentFilter) return false;
       if (selectedStatus !== "ALL" && t.status !== selectedStatus) return false;
 
       const tYear = t.academic_year || t.academicYear || "";
@@ -128,7 +152,7 @@ export default function PublicTournaments({ onNavigate }) {
 
       return true;
     });
-  }, [tournaments, scope, selectedStatus, selectedYear, selectedLevel, search]);
+  }, [tournaments, tournamentFilter, selectedStatus, selectedYear, selectedLevel, search]);
 
   return (
     <div className="nec-portal-page nec-public-tournaments">
@@ -153,46 +177,29 @@ export default function PublicTournaments({ onNavigate }) {
           Official institutional catalog of Intra College departmental championships and Inter College state/national invitation tournaments hosted by and participated in by NEC athletes.
         </p>
 
-        {/* Scope Selector Tabs */}
-        <div style={{
-          display: "inline-flex",
-          background: "rgba(0,0,0,0.25)",
-          padding: "4px",
-          borderRadius: "10px",
-          marginTop: "12px",
-          width: "fit-content",
-          gap: "4px"
-        }}>
-          {[
-            { id: "ALL", label: "All" },
-            { id: "Intramural", label: "Intra College" },
-            { id: "Inter-Collegiate", label: "Inter College" }
-          ].map(tab => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setScope(tab.id)}
-              style={{
-                padding: "8px 16px",
-                border: "none",
-                borderRadius: "8px",
-                fontWeight: 700,
-                fontSize: "0.85rem",
-                cursor: "pointer",
-                transition: "all 0.2s ease",
-                background: scope === tab.id ? "#f5c451" : "transparent",
-                color: scope === tab.id ? "#0d233a" : "#fff"
-              }}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
       </div>
 
       {/* Filter Toolbar */}
       <Card className="nec-filter-toolbar" style={{ padding: "16px 20px" }}>
         <div style={{ display: "flex", flexWrap: "wrap", gap: "12px", alignItems: "center", justifyContent: "space-between" }}>
+          <select className="nec-input" aria-label="Tournament" value={tournamentFilter}
+            onChange={event => changeTournament(event.target.value)}>
+            <option value="">All Tournaments</option>
+            {tournaments.map(tournament => (
+              <option key={tournament.tournament_id || tournament.id} value={tournament.tournament_id || tournament.id}>
+                {tournament.name || tournament.title}
+              </option>
+            ))}
+          </select>
+          {tournamentFilter && (
+            <select className="nec-input" aria-label="Event" value={eventFilter}
+              onChange={event => setEventFilter(event.target.value)} disabled={!eventOptions?.length}>
+              <option value="">{eventsError ? "Events unavailable" : !eventOptions ? "Loading events?" : eventOptions.length ? "All Events" : "No events listed"}</option>
+              {eventOptions?.map(event => (
+                <option key={event.event_id || event.id} value={event.event_id || event.id}>{event.name}</option>
+              ))}
+            </select>
+          )}
           {/* Search Box */}
           <div style={{ position: "relative", minWidth: "260px", flex: "1 1 280px" }}>
             <Search size={16} style={{ position: "absolute", left: "12px", top: "50%", transform: "translateY(-50%)", color: "var(--nec-text-muted)" }} />
@@ -315,10 +322,10 @@ export default function PublicTournaments({ onNavigate }) {
           <Trophy size={48} style={{ color: "var(--nec-gold)", margin: "0 auto 16px" }} />
           <h3 style={{ margin: "0 0 8px", color: "var(--nec-text-main)" }}>No Tournaments Found</h3>
           <p style={{ margin: 0, color: "var(--nec-text-muted)", maxWidth: "460px", marginInline: "auto" }}>
-            No tournaments match your current filter selection. Try switching between Intra College and Inter College views or clearing the search terms.
+            No tournaments match your current filter selection. Try clearing your search or filters.
           </p>
           <div style={{ marginTop: "20px" }}>
-            <Button variant="secondary" onClick={() => { setScope("ALL"); setSearch(""); setSelectedStatus("ALL"); }}>
+            <Button variant="secondary" onClick={() => { changeTournament(""); setSearch(""); setSelectedStatus("ALL"); setSelectedYear("ALL"); setSelectedLevel("ALL"); }}>
               Show All Tournaments
             </Button>
           </div>
@@ -456,7 +463,7 @@ export default function PublicTournaments({ onNavigate }) {
                     onClick={() => openDetail(t.tournament_id || t.id)}
                     style={{ fontWeight: 700 }}
                   >
-                    View Details <ChevronRight size={14} style={{ marginLeft: "4px" }} />
+                    {eventFilter ? "View Event Details" : "View Details"} <ChevronRight size={14} style={{ marginLeft: "4px" }} />
                   </Button>
                 </div>
               </div>
@@ -543,7 +550,7 @@ export default function PublicTournaments({ onNavigate }) {
               padding: "0 24px"
             }}>
               {[
-                { id: "events", label: `Events (${tournamentDetail?.events?.length || 0})` },
+                { id: "events", label: `Events (${displayedEvents.length})` },
                 { id: "teams", label: `Teams / Colleges (${tournamentDetail?.teams?.length || 0})` },
                 { id: "matches", label: `Matches & Fixtures (${tournamentDetail?.matches?.length || 0})` },
                 { id: "results", label: `Podium & Results (${tournamentDetail?.results?.length || 0})` }
@@ -582,12 +589,12 @@ export default function PublicTournaments({ onNavigate }) {
                   {/* Events Tab */}
                   {detailTab === "events" && (
                     <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-                      {tournamentDetail.events?.length === 0 ? (
+                      {displayedEvents.length === 0 ? (
                         <div style={{ textAlign: "center", padding: "20px", color: "var(--nec-text-muted)" }}>
                           No individual sports events registered under this tournament yet.
                         </div>
                       ) : (
-                        tournamentDetail.events.map(ev => (
+                        displayedEvents.map(ev => (
                           <div
                             key={ev.event_id}
                             style={{
