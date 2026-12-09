@@ -10,7 +10,7 @@ import ErrorState from "../../components/common/ErrorState";
 import EmptyState from "../../components/common/EmptyState";
 import SkeletonLoader from "../../components/common/SkeletonLoader";
 import "../../components/scoring/Scoreboard.css";
-import "./CoordinatorPortal.css";
+import "./ScoreManagement.css";
 import {
   RefreshCw,
   Activity,

@@ -281,7 +281,7 @@ export const getEventResultsController = async (req, res, next) => {
         const rawId = req.params.id;
         const eventId = typeof rawId === 'string' && rawId.startsWith('ev_') ? Number(rawId.replace('ev_', '')) : Number(rawId);
         if (!eventId) return res.status(400).json({ success: false, error: { message: 'Valid Event ID is required.' } });
-        const data = await getEventResultsSql(eventId);
+        const data = await getEventResultsSql(eventId, { hideDraftFinalMarks: req.user?.role !== 'Admin' });
         return res.json({ success: true, data });
     } catch (err) {
         next(err);

@@ -95,18 +95,18 @@ export const addEventEntryController = async (req, res, next) => {
         if (!eventId) return res.status(400).json({ success: false, error: { message: 'Invalid event ID.' } });
 
         const [[event]] = await pool.execute(
-            `SELECT e.event_id, e.sport_id, s.sport_type FROM events e JOIN sports s ON s.sport_id = e.sport_id WHERE e.event_id = ? LIMIT 1`,
+            `SELECT event_id, sport_id, participation_type FROM events WHERE event_id = ? LIMIT 1`,
             [eventId]
         );
         if (!event) return res.status(404).json({ success: false, error: { message: 'Event not found.' } });
-        if (event.sport_type !== 'Individual') {
-            return res.status(400).json({ success: false, error: { code: 'NOT_INDIVIDUAL_SPORT', message: 'Student entries are only for individual sports. Register a team instead.' } });
+        if (event.participation_type !== 'Individual') {
+            return res.status(400).json({ success: false, error: { code: 'NOT_INDIVIDUAL_SPORT', message: 'Student entries are only for individual events. Register a team instead.' } });
         }
 
         const reg = String(req.body?.registerNumber || '').trim();
         const [[student]] = await pool.execute(
-            'SELECT student_id, student_name, department_id FROM students WHERE register_number = ? OR student_id = ? LIMIT 1',
-            [reg, Number(reg) || 0]
+            'SELECT student_id, student_name, department_id FROM students WHERE register_number = ? OR student_id = ? ORDER BY (register_number = ?) DESC LIMIT 1',
+            [reg, Number(reg) || 0, reg]
         );
         if (!student) return res.status(404).json({ success: false, error: { code: 'STUDENT_NOT_FOUND', message: 'No student found with that register number.' } });
 

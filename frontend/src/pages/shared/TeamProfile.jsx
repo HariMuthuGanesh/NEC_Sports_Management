@@ -18,7 +18,7 @@ import {
 import { Card } from "../../components/common/Card";
 import Button from "../../components/common/Button";
 import Badge from "../../components/common/Badge";
-import "../captain/CaptainPortal.css";
+import "./TeamProfile.css";
 
 export default function TeamProfile({ teamId, id: propId, onNavigate }) {
   const targetId = teamId || propId;

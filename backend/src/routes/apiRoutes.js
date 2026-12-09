@@ -405,7 +405,7 @@ router.delete('/appointments/:id', protect, authorize('Admin'), deleteAppointmen
 // Events / Tournament Registration Control
 router.get('/events/:id', getEventByIdController);
 router.get('/events/:id/competitions', listCompetitions);
-router.get('/events/:id/results', getEventResultsController);
+router.get('/events/:id/results', optionalProtect, getEventResultsController);
 router.post('/events/:id/results', protect, authorize('Admin', 'Sports President', 'Coordinator', 'Score Updater'), recordEventResultController);
 router.post('/events/:id/results/attempts', protect, authorize('Admin', 'Sports President', 'Coordinator', 'Score Updater'), recordAttemptsController);
 router.post('/events/:id/results/finalize', protect, authorize('Admin', 'Sports President'), finalizeEventResultsController);

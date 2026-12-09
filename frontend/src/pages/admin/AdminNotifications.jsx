@@ -1,15 +1,13 @@
 import React, { useEffect, useState } from "react";
 import { Card } from "../../components/common/Card";
 import Button from "../../components/common/Button";
-import { useAuth, ROLES } from "../../context/AuthContext";
 import { notificationsApi, dispatchNotificationUpdate } from "../../services/api/apiServices";
 import ErrorState from "../../components/common/ErrorState";
 import Pagination from "../../components/common/Pagination";
 import { Bell, CheckSquare, FileText, Users, Radio, Award, Shield } from "lucide-react";
-import "./PlayerPortal.css";
+import "./AdminNotifications.css";
 
-export default function PlayerNotifications() {
-  const { t, currentUser } = useAuth();
+export default function AdminNotifications() {
   const [notifs, setNotifs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -58,23 +56,6 @@ export default function PlayerNotifications() {
   const totalPages = Math.ceil(notifs.length / pageSize) || 1;
   const paginatedNotifs = notifs.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
-  const getPageTitle = () => {
-    if (currentUser?.role === ROLES.ADMIN || currentUser?.role === ROLES.PRESIDENT) {
-      return "Notification Center";
-    }
-    if (currentUser?.role === ROLES.COORDINATOR) {
-      return "Department Notifications";
-    }
-    return t.notifications || "Athlete Notifications";
-  };
-
-  const getPageDesc = () => {
-    if (currentUser?.role === ROLES.ADMIN || currentUser?.role === ROLES.PRESIDENT) {
-      return "Review system dispatches, team registration approvals, and departmental alerts.";
-    }
-    return "Stay updated with official circulars, match announcements, and system alerts.";
-  };
-
   const getIcon = (type, source) => {
     if (source === "announcement") {
       return <Award size={18} style={{ color: "var(--nec-gold)", marginTop: "2px" }} />;
@@ -92,8 +73,8 @@ export default function PlayerNotifications() {
     <div className="nec-portal-page">
       <div className="nec-page-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px" }}>
         <div>
-          <h2 className="nec-page-title">{getPageTitle()}</h2>
-          <p className="nec-page-desc">{getPageDesc()}</p>
+          <h2 className="nec-page-title">Notification Center</h2>
+          <p className="nec-page-desc">Review system dispatches, team registration approvals, and departmental alerts.</p>
         </div>
         <Button variant="outline" icon={CheckSquare} onClick={markAllRead} disabled={unreadCount === 0}>
           Mark All as Read

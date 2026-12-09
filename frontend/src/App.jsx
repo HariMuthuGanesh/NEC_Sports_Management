@@ -36,10 +36,10 @@ import AppointmentsManager from "./pages/admin/AppointmentsManager";
 import GalleryManager from "./pages/admin/GalleryManager";
 import ODManager from "./pages/admin/ODManager";
 
-import ScoreEntry from "./pages/coordinator/ScoreEntry";
-import ScoreSheet from "./pages/coordinator/ScoreSheet";
+import ScoreEntry from "./pages/admin/ScoreEntry";
+import ScoreSheet from "./pages/admin/ScoreSheet";
 
-import PlayerNotifications from "./pages/player/PlayerNotifications";
+import AdminNotifications from "./pages/admin/AdminNotifications";
 
 import TeamProfile from "./pages/shared/TeamProfile";
 import CollegeTeamBuilder from "./pages/admin/CollegeTeamBuilder";
@@ -271,7 +271,7 @@ function MainApp() {
       case "notifications":
         return (
           <ProtectedRoute allowedRoles={[ROLES.ADMIN]} onRedirectPublic={redirectNav}>
-            <PlayerNotifications />
+            <AdminNotifications />
           </ProtectedRoute>
         );
 

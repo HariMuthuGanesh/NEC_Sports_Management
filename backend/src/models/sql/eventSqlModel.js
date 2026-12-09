@@ -579,7 +579,7 @@ export const getTournamentRegistrationsSql = async (tournamentId) => {
             st.student_id,
             st.student_name,
             st.register_number,
-            st.year_of_study,
+            st.batch AS year_of_study,
             d.name AS department_name,
             d.code AS department_code,
             d.color_code,
@@ -708,7 +708,7 @@ export const getEventEntriesSql = async (eventId) => {
             s.student_id,
             s.student_name,
             s.register_number,
-            s.year_of_study,
+            s.batch AS year_of_study,
             d.id AS department_id,
             d.name AS department_name,
             d.code AS department_code,
@@ -807,7 +807,7 @@ export const reRankEventResults = async (eventId, connection = pool) => {
     }
 };
 
-export const getEventResultsSql = async (eventId) => {
+export const getEventResultsSql = async (eventId, { hideDraftFinalMarks = false } = {}) => {
     const sql = `
         SELECT 
             er.result_id,
@@ -830,19 +830,24 @@ export const getEventResultsSql = async (eventId) => {
             d.name AS department_name,
             d.code AS department_code,
             s.register_number,
-            s.year_of_study,
+            s.batch AS year_of_study,
             t.name AS team_name,
             sc.name AS competition_name,
             sc.round AS competition_round
         FROM event_results er
+        JOIN events e ON e.event_id = er.event_id
         JOIN departments d ON er.department_id = d.id
         LEFT JOIN students s ON er.student_id = s.student_id
         LEFT JOIN teams t ON er.team_id = t.team_id
         LEFT JOIN sport_competitions sc ON er.competition_id = sc.competition_id
         WHERE er.event_id = ?
+          AND (? = 0 OR er.is_finalized = 1 OR NOT (
+              e.fixture_requirement = 'None' AND e.format_stage = 'Direct Final'
+              AND e.competition_format IN ('Timed Race / Heats', 'Measured Performance')
+          ))
         ORDER BY (er.\`rank\` IS NULL), er.\`rank\` ASC, er.performance_value DESC, er.result_id ASC
     `;
-    const [rows] = await pool.execute(sql, [eventId]);
+    const [rows] = await pool.execute(sql, [eventId, Number(hideDraftFinalMarks)]);
     return rows.map(r => {
         let parsedAttempts = null;
         if (r.attempts) {
@@ -864,7 +869,7 @@ export const recordEventResultSql = async (eventId, resultData) => {
     try {
         await connection.beginTransaction();
 
-        const [[event]] = await connection.execute('SELECT * FROM events WHERE event_id = ?', [eventId]);
+        const [[event]] = await connection.execute('SELECT * FROM events WHERE event_id = ? FOR UPDATE', [eventId]);
         if (!event) throw Object.assign(new Error('Event not found.'), { statusCode: 404 });
 
         const studentId = resultData.student_id || resultData.studentId || null;
@@ -901,6 +906,22 @@ export const recordEventResultSql = async (eventId, resultData) => {
 
         const rawVal = resultData.performance_value !== undefined ? resultData.performance_value : resultData.performanceValue;
         const performanceValue = (rawVal !== null && rawVal !== undefined && rawVal !== '') ? Number(rawVal) : null;
+        const cumulativePoints = event.fixture_requirement === 'None' && event.competition_format === 'Points-Based Competition';
+        const finalMark = event.fixture_requirement === 'None' && event.format_stage === 'Direct Final'
+            && ['Timed Race / Heats', 'Measured Performance'].includes(event.competition_format);
+        if (cumulativePoints || finalMark) {
+            const [[official]] = await connection.execute(
+                'SELECT result_id FROM event_results WHERE event_id = ? AND is_finalized = 1 LIMIT 1', [eventId]
+            );
+            if (official) throw Object.assign(new Error('Official event results have already been published.'), { statusCode: 409 });
+            const [[entry]] = await connection.execute(
+                'SELECT entry_id FROM event_entries WHERE event_id = ? AND student_id = ? LIMIT 1', [eventId, studentId]
+            );
+            if (!entry) throw Object.assign(new Error('Select a registered participant for this event.'), { statusCode: 400 });
+            if (!Number.isFinite(performanceValue) || performanceValue < 0 || (finalMark && performanceValue === 0)) {
+                throw Object.assign(new Error(cumulativePoints ? 'Enter a non-negative points total.' : 'Enter a positive final result.'), { statusCode: 400 });
+            }
+        }
         const unit = resultData.unit || (event.competition_format === 'Timed Race / Heats' ? 'seconds' : (event.competition_format === 'Measured Performance' ? 'm' : 'points'));
         const resultStatus = ['Finished', 'DNS', 'DNF', 'DQ', 'Pending'].includes(resultData.result_status || resultData.resultStatus) ? (resultData.result_status || resultData.resultStatus) : 'Finished';
         const remarks = resultData.remarks ? String(resultData.remarks).trim() : null;
@@ -986,7 +1007,7 @@ export const finalizeEventResultsSql = async (eventId) => {
     try {
         await connection.beginTransaction();
 
-        const [[event]] = await connection.execute('SELECT * FROM events WHERE event_id = ?', [eventId]);
+        const [[event]] = await connection.execute('SELECT * FROM events WHERE event_id = ? FOR UPDATE', [eventId]);
         if (!event) throw Object.assign(new Error('Event not found.'), { statusCode: 404 });
 
         const [results] = await connection.execute('SELECT result_id, performance_value, result_status FROM event_results WHERE event_id = ?', [eventId]);

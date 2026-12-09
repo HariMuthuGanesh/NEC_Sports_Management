@@ -12,7 +12,7 @@ import SkeletonLoader from "../../components/common/SkeletonLoader";
 import GenericScoreboard from "../../components/scoring/GenericScoreboard";
 import SPORT_REGISTRY from "../../components/scoring/sportRegistry";
 import "../../components/scoring/Scoreboard.css";
-import "./CoordinatorPortal.css";
+import "./ScoreManagement.css";
 import { ArrowLeft, RefreshCw, Activity, MapPin, Calendar, Trophy, ChevronDown, Play, CheckCircle } from "lucide-react";
 
 // Active statuses that allow score entry

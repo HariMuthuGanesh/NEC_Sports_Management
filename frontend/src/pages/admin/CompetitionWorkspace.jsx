@@ -50,6 +50,7 @@ export default function CompetitionWorkspace({ tournamentId, defaultEventId, onC
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [statusFilter, setStatusFilter] = useState('All');
+  const [participantNumber, setParticipantNumber] = useState("");
   const [parentRegistrations, setParentRegistrations] = useState({ entries: [], teams: [] });
 
   // Event-Scoped Fixture State
@@ -444,25 +445,45 @@ export default function CompetitionWorkspace({ tournamentId, defaultEventId, onC
   };
 
   // ── Direct Event Results & Attempt Handlers ─────────────────
+  async function registerParticipant(event) {
+    event.preventDefault();
+    const registerNumber = participantNumber.trim();
+    if (!registerNumber) return;
+    setBusy(true);
+    setError('');
+    try {
+      await eventsApi.addEventEntry(rawEvId, { registerNumber });
+      const entries = await eventsApi.getEventEntries(rawEvId);
+      setParentRegistrations(previous => ({ ...previous, entries: Array.isArray(entries) ? entries : [] }));
+      setParticipantNumber('');
+    } catch (error) {
+      setError(error.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const handleSaveAttempts = async (e) => {
     if (e) e.preventDefault();
-    if (!attemptForm.studentId && !attemptForm.participantName) {
+    if (!attemptForm.studentId && (singleResult || !attemptForm.participantName)) {
       setError('Please select or specify a registered participant.');
       return;
     }
     setBusy(true);
     try {
-      await apiFetch(`/events/${rawEvId}/results/attempts`, 'POST', {
+      await apiFetch(`/events/${rawEvId}/results${singleResult ? '' : '/attempts'}`, 'POST', {
         student_id: attemptForm.studentId ? Number(attemptForm.studentId) : null,
         participant_name: attemptForm.participantName,
         department_id: attemptForm.departmentId ? Number(attemptForm.departmentId) : null,
         team_id: attemptForm.teamId ? Number(attemptForm.teamId) : null,
-        attempts: [
+        ...(singleResult ? {
+          performance_value: Number(attemptForm.attempt1),
+          unit: cumulativePoints ? 'pts' : compFormat === 'Timed Race / Heats' ? 's' : 'm'
+        } : { attempts: [
           { attemptNumber: 1, value: attemptForm.attempt1 !== '' ? Number(attemptForm.attempt1) : null, isFoul: Boolean(attemptForm.foul1) },
           { attemptNumber: 2, value: attemptForm.attempt2 !== '' ? Number(attemptForm.attempt2) : null, isFoul: Boolean(attemptForm.foul2) },
           { attemptNumber: 3, value: attemptForm.attempt3 !== '' ? Number(attemptForm.attempt3) : null, isFoul: Boolean(attemptForm.foul3) }
-        ],
-        unit: attemptForm.unit || 'm',
+        ], unit: attemptForm.unit || 'm' }),
         remarks: attemptForm.remarks || null
       });
       const res = await apiFetch(`/events/${rawEvId}/results`).catch(() => []);
@@ -805,6 +826,11 @@ export default function CompetitionWorkspace({ tournamentId, defaultEventId, onC
   const isBoth = partType === 'Both';
   const compFormat = eventData?.competition_format || eventData?.competitionFormat || (partType === 'Individual' ? 'Timed Race / Heats' : 'Team Match');
   const fixtureReq = eventData?.fixture_requirement || eventData?.fixtureRequirement || (compFormat === 'Measured Performance' ? 'None' : 'Required');
+  const cumulativePoints = compFormat === 'Points-Based Competition' && fixtureReq === 'None';
+  const finalMark = ['Timed Race / Heats', 'Measured Performance'].includes(compFormat)
+    && fixtureReq === 'None' && eventData?.format_stage === 'Direct Final';
+  const singleResult = cumulativePoints || finalMark;
+  const resultLabel = cumulativePoints ? 'Cumulative points' : compFormat === 'Timed Race / Heats' ? 'Final time (seconds)' : 'Final mark (metres)';
   const isDirectPerformance = compFormat === 'Measured Performance' || fixtureReq === 'None';
   const isHeatsRounds = compFormat === 'Timed Race / Heats';
   const isFinalized = eventResults.some((r) => r.is_finalized || r.isFinalized) || eventData?.event_status === 'Completed';
@@ -890,7 +916,7 @@ export default function CompetitionWorkspace({ tournamentId, defaultEventId, onC
                   onClick={() => setRecordingAttempt(true)}
                   title="Record Athlete Performance & Attempts"
                 >
-                  Record Attempt
+                  {singleResult ? 'Enter Result' : 'Record Attempt'}
                 </Button>
               )}
               {eventTab === 'results' && !isFinalized && eventResults.length > 0 && (
@@ -945,7 +971,7 @@ export default function CompetitionWorkspace({ tournamentId, defaultEventId, onC
                     }
                   }}
                 >
-                  {isDirectPerformance ? 'Record Performance' : 'Create Fixture'}
+                  {singleResult ? 'Enter Result' : isDirectPerformance ? 'Record Performance' : 'Create Fixture'}
                 </Button>
               )}
             </>
@@ -1101,7 +1127,7 @@ export default function CompetitionWorkspace({ tournamentId, defaultEventId, onC
                       icon={Plus}
                       onClick={() => setRecordingAttempt(true)}
                     >
-                      Record Athlete Attempts
+                      {singleResult ? 'Enter Result' : 'Record Athlete Attempts'}
                     </Button>
                   )}
                   {manager && !isFinalized && eventResults.length > 0 && (
@@ -1125,7 +1151,11 @@ export default function CompetitionWorkspace({ tournamentId, defaultEventId, onC
                   </div>
                   <h3 className="nec-comp-empty-title">No Performance Attempts Recorded Yet</h3>
                   <p className="nec-comp-empty-desc">
-                    This event uses the <strong>{compFormat}</strong> format. You can record participant attempts (distance, height, time, or points) directly without creating dummy fixtures.
+                    {cumulativePoints
+                      ? 'Update each participant total after every round. The standings recalculate after each save.'
+                      : finalMark
+                        ? 'Enter the final time or mark for each participant, then finalize to publish the results.'
+                        : 'Record participant attempts directly for this event.'}
                   </p>
                   {manager && (
                     <Button
@@ -1417,6 +1447,16 @@ export default function CompetitionWorkspace({ tournamentId, defaultEventId, onC
                   </span>
                 </div>
               </div>
+              {manager && singleResult && !isFinalized && (
+                <form onSubmit={registerParticipant} style={{ display: 'flex', gap: '8px', alignItems: 'end', marginBottom: '12px' }}>
+                  <label>
+                    Student register number
+                    <input className="nec-comp-input" value={participantNumber} required
+                      onChange={event => setParticipantNumber(event.target.value)} />
+                  </label>
+                  <Button type="submit" loading={busy}>Register participant</Button>
+                </form>
+              )}
               <Table
                 data={parentRegistrations.entries.length > 0 ? parentRegistrations.entries : parentRegistrations.teams}
                 columns={[
@@ -2692,19 +2732,20 @@ export default function CompetitionWorkspace({ tournamentId, defaultEventId, onC
       <Modal
         isOpen={recordingAttempt}
         onClose={() => setRecordingAttempt(false)}
-        title={`Record Athlete Performance · ${eventData?.name || 'Event'}`}
+        title={singleResult ? resultLabel : 'Record Athlete Performance'}
         maxWidth="620px"
       >
         <form onSubmit={handleSaveAttempts} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
           <div>
             <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 700, marginBottom: '6px' }}>
-              Select Registered Athlete <span style={{ color: '#dc2626' }}>*</span>
+              Registered participant <span style={{ color: '#dc2626' }}>*</span>
             </label>
             {parentRegistrations.entries?.length > 0 ? (
               <select
                 className="nec-comp-select"
                 style={{ width: '100%', marginBottom: '8px' }}
                 value={attemptForm.studentId}
+                required={singleResult}
                 onChange={(e) => {
                   const sId = e.target.value;
                   const reg = parentRegistrations.entries.find((r) => String(r.student_id || r.id) === sId);
@@ -2712,11 +2753,12 @@ export default function CompetitionWorkspace({ tournamentId, defaultEventId, onC
                     ...prev,
                     studentId: sId,
                     participantName: reg?.student_name || reg?.name || prev.participantName,
-                    departmentId: reg?.department_id || reg?.dept_id || prev.departmentId
+                    departmentId: reg?.department_id || reg?.dept_id || prev.departmentId,
+                    ...(singleResult ? { attempt1: eventResults.find(row => String(row.student_id) === sId)?.performance_value ?? '' } : {})
                   }));
                 }}
               >
-                <option value="">-- Choose Registered Athlete --</option>
+                <option value="">Select a registered participant</option>
                 {parentRegistrations.entries.map((r) => (
                   <option key={r.entry_id || r.student_id} value={String(r.student_id || r.id)}>
                     {r.student_name || r.name} ({r.register_number || 'ID'}) · {r.department_code || r.department_name || 'Dept'}
@@ -2724,6 +2766,7 @@ export default function CompetitionWorkspace({ tournamentId, defaultEventId, onC
                 ))}
               </select>
             ) : null}
+            {!singleResult && (
             <input
               type="text"
               className="nec-comp-input"
@@ -2732,8 +2775,19 @@ export default function CompetitionWorkspace({ tournamentId, defaultEventId, onC
               onChange={(e) => setAttemptForm((prev) => ({ ...prev, participantName: e.target.value }))}
               required={!attemptForm.studentId}
             />
+            )}
           </div>
 
+          {singleResult ? (
+            <label>
+              {resultLabel}
+              <input className="nec-comp-input" type="number" min={cumulativePoints ? 0 : 0.001}
+                step="any" required value={attemptForm.attempt1}
+                onChange={event => setAttemptForm(previous => ({ ...previous, attempt1: event.target.value }))} />
+              {cumulativePoints && <span>Enter the participant total after the latest round.</span>}
+            </label>
+          ) : (
+          <>
           {/* Unit Selection & Best preview */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
             <div>
@@ -2835,6 +2889,9 @@ export default function CompetitionWorkspace({ tournamentId, defaultEventId, onC
             </div>
           </div>
 
+          </>
+          )}
+
           {/* Remarks */}
           <div>
             <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 700, marginBottom: '4px' }}>
@@ -2854,7 +2911,7 @@ export default function CompetitionWorkspace({ tournamentId, defaultEventId, onC
               Cancel
             </Button>
             <Button type="submit" variant="primary" loading={busy}>
-              Save Performance & Auto-Rank
+              {singleResult ? 'Save Result' : 'Save Performance & Auto-Rank'}
             </Button>
           </div>
         </form>

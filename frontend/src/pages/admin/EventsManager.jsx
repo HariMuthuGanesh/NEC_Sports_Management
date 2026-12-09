@@ -1,3 +1,4 @@
+import { deriveFormatSuggestion } from "./eventFormatDefaults";
 import EventPlacementFields from "./EventPlacementFields";
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { eventsApi, sportsApi, tournamentsApi, competitionLevelsApi } from "../../services/api/apiServices";
@@ -57,50 +58,6 @@ const formatDateTime = (val) => {
   } catch {
     return null;
   }
-};
-
-const deriveFormatSuggestion = (sportName = "", title = "", participationType = "Team") => {
-  const text = `${sportName} ${title}`.toLowerCase();
-  if (/100m|200m|400m|800m|1500m|relay|sprint|race|running|hurdle|swimming|swim|track/.test(text)) {
-    return {
-      competitionFormat: "Timed Race / Heats",
-      formatStage: "Qualification + Final",
-      fixtureRequirement: "Optional"
-    };
-  }
-  if (/long jump|high jump|triple jump|shot put|discus|javelin|hammer|pole vault|throw|jump|field/.test(text)) {
-    return {
-      competitionFormat: "Measured Performance",
-      formatStage: "Multiple Attempts",
-      fixtureRequirement: "None"
-    };
-  }
-  if (/cross country|marathon|triathlon|cycling/.test(text)) {
-    return {
-      competitionFormat: "Timed Race / Heats",
-      formatStage: "Direct Final",
-      fixtureRequirement: "None"
-    };
-  }
-  if (/weightlifting|powerlifting|archery|shooting/.test(text)) {
-    return {
-      competitionFormat: "Measured Performance",
-      formatStage: "Multiple Attempts",
-      fixtureRequirement: "None"
-    };
-  }
-  if (participationType === "Individual" || /badminton|table tennis|tennis|chess|carrom|squash|singles|judo|wrestling|boxing|taekwondo/.test(text)) {
-    return {
-      competitionFormat: "Individual Head-to-Head",
-      formatStage: "Knockout",
-      fixtureRequirement: "Required"
-    };
-  }
-  return {
-    competitionFormat: "Team Match",
-    formatStage: "Knockout",
-    fixtureRequirement: "Required"
-  };
 };
 
 export default function EventsManager() {
@@ -208,9 +165,10 @@ export default function EventsManager() {
     setFormData(prev => ({
       ...prev,
       sportId,
-      participationType: pType,
+      participationType: suggested.maxTeams ? "Individual" : pType,
       competitionFormat: suggested.competitionFormat,
       formatStage: suggested.formatStage,
+      ...(suggested.maxTeams ? { maxTeams: suggested.maxTeams } : {}),
       fixtureRequirement: suggested.fixtureRequirement,
       minPlayers: sp?.min_players || (pType === "Individual" ? 1 : 11),
       maxPlayers: sp?.max_players || (pType === "Individual" ? 1 : 18)
@@ -233,9 +191,10 @@ export default function EventsManager() {
       tournamentId: defaultTour,
       tournamentScope: parent ? (parent.scope || "Intramural") : "",
       sportId: defaultSport ? String(defaultSport.sport_id) : "",
-      participationType: defaultPart,
+      participationType: suggested.maxTeams ? "Individual" : defaultPart,
       competitionFormat: suggested.competitionFormat,
       formatStage: suggested.formatStage,
+      ...(suggested.maxTeams ? { maxTeams: suggested.maxTeams } : {}),
       fixtureRequirement: suggested.fixtureRequirement,
       minPlayers: defaultSport?.min_players || (defaultPart === "Individual" ? 1 : 11),
       maxPlayers: defaultSport?.max_players || (defaultPart === "Individual" ? 1 : 18)
@@ -1281,7 +1240,10 @@ export default function EventsManager() {
                     const fmt = e.target.value;
                     let defReq = "Required";
                     let defStage = formData.formatStage;
-                    if (fmt === "Measured Performance") {
+                    if (fmt === "Points-Based Competition") {
+                      defReq = "None";
+                      defStage = "Round Robin / League";
+                    } else if (fmt === "Measured Performance") {
                       defReq = "None";
                       defStage = "Multiple Attempts";
                     } else if (fmt === "Timed Race / Heats") {
@@ -1303,7 +1265,7 @@ export default function EventsManager() {
                   <option value="Individual Head-to-Head">Individual Head-to-Head</option>
                   <option value="Timed Race / Heats">Timed Race / Heats</option>
                   <option value="Measured Performance">Measured Performance</option>
-                  <option value="Points-Based Competition">Points-Based Competition</option>
+                  <option value="Points-Based Competition">Points-Based Competition (update cumulative points)</option>
                   <option value="Single Final">Single Final</option>
                   <option value="Multi-Round Competition">Multi-Round Competition</option>
                 </select>
@@ -1324,7 +1286,7 @@ export default function EventsManager() {
                   <option value="Group Stage">Group Stage</option>
                   <option value="Qualification + Final">Qualification + Final</option>
                   <option value="Multiple Attempts">Multiple Attempts</option>
-                  <option value="Direct Final">Direct Final</option>
+                  <option value="Direct Final">Direct Final (record the final result)</option>
                 </select>
               </div>
 

@@ -1,5 +1,5 @@
 import React, { useMemo, useState, useCallback, useEffect } from "react";
-import { matchesApi, tournamentsApi, eventsApi } from "../../services/api/apiServices";
+import { matchesApi } from "../../services/api/apiServices";
 import Table from "../../components/common/Table";
 import Badge from "../../components/common/Badge";
 import Button from "../../components/common/Button";
@@ -40,13 +40,7 @@ export default function PublicFixtures({ departmentCode, onNavigate }) {
   const [statusTab, setStatusTab] = useState("UPCOMING"); // 'UPCOMING', 'TODAY', 'LIVE', 'ALL'
   const [userSelectedTab, setUserSelectedTab] = useState(false);
   const [viewMode, setViewMode] = useState("table"); // 'table' | 'bracket'
-  const [selectedTournament, setSelectedTournament] = useState("ALL");
-  const [selectedEvent, setSelectedEvent] = useState("ALL");
   const [selectedSport, setSelectedSport] = useState("ALL");
-  const [selectedRound, setSelectedRound] = useState("ALL");
-  const [sortOption, setSortOption] = useState("date_asc");
-  const [tournaments, setTournaments] = useState([]);
-  const [eventsList, setEventsList] = useState([]);
 
   // Fetch matches with scope filter and unified competitions inclusion
   const fetchMatches = useCallback(async () => {
@@ -63,26 +57,6 @@ export default function PublicFixtures({ departmentCode, onNavigate }) {
     deps: [departmentCode]
   });
 
-  // Fetch tournaments list for the filter
-  useEffect(() => {
-    tournamentsApi.getTournaments({ scope: "Intramural" })
-      .then(res => {
-        const list = Array.isArray(res) ? res : (res?.items || res?.data || []);
-        setTournaments(list);
-      })
-      .catch(() => setTournaments([]));
-  }, []);
-
-  // Fetch events list for tournament-specific filtering
-  useEffect(() => {
-    eventsApi.getEvents({ scope: "Intramural" })
-      .then(res => {
-        const list = Array.isArray(res) ? res : (res?.items || res?.data || []);
-        setEventsList(list);
-      })
-      .catch(() => setEventsList([]));
-  }, []);
-
   const allMatches = useMemo(() => rawMatches || [], [rawMatches]);
   const todayStr = useMemo(() => new Date().toISOString().slice(0, 10), []);
 
@@ -96,120 +70,34 @@ export default function PublicFixtures({ departmentCode, onNavigate }) {
     return Array.from(set).sort();
   }, [allMatches]);
 
-  // Combined available events for tournament/event dropdown
-  const availableEvents = useMemo(() => {
-    const map = new Map();
-    eventsList.forEach(ev => {
-      const eventId = ev.event_id || ev.id;
-      if (!eventId) return;
-      const id = String(eventId);
-      map.set(id, { id, name: ev.name || ev.title, tournamentId: String(ev.tournament_id || ev.tournamentId || "") });
-    });
-    allMatches.forEach(m => {
-      const id = m.event_id || m.eventId;
-      const name = m.event_name || m.eventName;
-      if (id && name && !map.has(String(id))) {
-        map.set(String(id), { id: String(id), name, tournamentId: String(m.tournament_id || m.tournamentId || "") });
-      }
-    });
+  const sportMatches = useMemo(() => allMatches.filter(match =>
+    (selectedSport === "ALL" || (match.sport_name || match.sport || "").toLowerCase() === selectedSport.toLowerCase()) &&
+    (!departmentCode || departmentCode === "All" ||
+      [match.deptA, match.deptB, match.dept_a_code, match.dept_b_code].includes(departmentCode))
+  ), [allMatches, selectedSport, departmentCode]);
 
-    let list = Array.from(map.values());
-    if (selectedTournament !== "ALL") {
-      list = list.filter(ev => ev.tournamentId === selectedTournament);
-    }
-    return list.sort((a, b) => (a.name || "").localeCompare(b.name || ""));
-  }, [eventsList, allMatches, selectedTournament]);
-
-  // Smart continuity: If the visitor hasn't explicitly clicked a status tab yet,
-  // ensure they aren't greeted with a dead-end 0-match screen when live or completed matches exist!
   useEffect(() => {
-    if (userSelectedTab || allMatches.length === 0) return;
-    const sched = allMatches.filter(m => m.status === "Scheduled").length;
-    const live = allMatches.filter(m => m.status === "Ongoing" || m.status === "Live").length;
-    if (sched === 0) {
-      if (live > 0) {
-        setStatusTab("LIVE");
-      } else {
-        setStatusTab("ALL");
-      }
-    }
-  }, [allMatches, userSelectedTab]);
+    if (userSelectedTab || sportMatches.length === 0) return;
+    const hasUpcoming = sportMatches.some(match => match.status === "Scheduled");
+    const hasLive = sportMatches.some(match => match.status === "Ongoing" || match.status === "Live");
+    setStatusTab(hasUpcoming ? "UPCOMING" : hasLive ? "LIVE" : "ALL");
+  }, [sportMatches, userSelectedTab]);
 
-  const handleTournamentChange = (tId) => {
-    setSelectedTournament(tId);
-    setSelectedEvent("ALL");
-    setSelectedRound("ALL");
-  };
-
-  const availableRounds = useMemo(() => {
-    const rounds = allMatches.filter((match) =>
-      (selectedTournament === "ALL" || String(match.tournament_id || match.tournamentId) === selectedTournament)
-      && (selectedEvent === "ALL" || String(match.event_id || match.eventId) === selectedEvent)
-    ).map((match) => match.round || "League");
-    return [...new Set(rounds)].sort();
-  }, [allMatches, selectedTournament, selectedEvent]);
-
-  const roundFilter = availableRounds.includes(selectedRound) ? selectedRound : "ALL";
-
-  // Filter the fixture list before sorting and rendering either view.
   const tabFilteredMatches = useMemo(() => {
-    let list = [...allMatches];
-
-    // Department code constraint (if passed as prop)
-    if (departmentCode && departmentCode !== "All") {
-      list = list.filter(m => (m.deptA === departmentCode || m.deptB === departmentCode || m.dept_a_code === departmentCode || m.dept_b_code === departmentCode));
-    }
-
-    if (statusTab === "UPCOMING") {
-      list = list.filter(m => m.status === "Scheduled");
-    } else if (statusTab === "TODAY") {
-      list = list.filter(m => {
-        const matchDate = (m.scheduled_time || m.date || "").slice(0, 10);
-        return matchDate === todayStr;
-      });
-    } else if (statusTab === "LIVE") {
-      list = list.filter(m => m.status === "Ongoing" || m.status === "Live");
-    }
-
-    // Tournament filter
-    if (selectedTournament !== "ALL") {
-      list = list.filter(m => String(m.tournament_id || m.tournamentId) === String(selectedTournament));
-    }
-
-    // Event filter
-    if (selectedEvent !== "ALL") {
-      list = list.filter(m => String(m.event_id || m.eventId) === String(selectedEvent));
-    }
-
-    // Sport filter
-    if (selectedSport !== "ALL") {
-      list = list.filter(m => (m.sport_name || m.sport || "").toLowerCase() === selectedSport.toLowerCase());
-    }
-
-    if (roundFilter !== "ALL") list = list.filter(match => (match.round || "League") === roundFilter);
-
-    // Sort
-    list.sort((a, b) => {
-      const timeA = new Date(a.scheduled_time || a.date || 0).getTime();
-      const timeB = new Date(b.scheduled_time || b.date || 0).getTime();
-      const sportA = (a.sport_name || a.sport || "").toLowerCase();
-      const sportB = (b.sport_name || b.sport || "").toLowerCase();
-
-      switch (sortOption) {
-        case "date_asc": return timeA - timeB;
-        case "date_desc": return timeB - timeA;
-        case "sport_asc": return sportA.localeCompare(sportB) || (timeA - timeB);
-        case "sport_desc": return sportB.localeCompare(sportA) || (timeA - timeB);
-        default: return timeA - timeB;
-      }
+    const matches = sportMatches.filter(match => {
+      if (statusTab === "UPCOMING") return match.status === "Scheduled";
+      if (statusTab === "TODAY") return (match.scheduled_time || match.date || "").slice(0, 10) === todayStr;
+      if (statusTab === "LIVE") return match.status === "Ongoing" || match.status === "Live";
+      return true;
     });
+    return matches.sort((a, b) =>
+      new Date(a.scheduled_time || a.date || 0) - new Date(b.scheduled_time || b.date || 0)
+    );
+  }, [sportMatches, statusTab, todayStr]);
 
-    return list;
-  }, [allMatches, departmentCode, statusTab, todayStr, selectedTournament, selectedEvent, selectedSport, roundFilter, sortOption]);
-
-  const scheduledCount = useMemo(() => allMatches.filter(m => m.status === "Scheduled").length, [allMatches]);
-  const liveCount = useMemo(() => allMatches.filter(m => m.status === "Ongoing" || m.status === "Live").length, [allMatches]);
-  const todayCount = useMemo(() => allMatches.filter(m => (m.scheduled_time || m.date || "").slice(0, 10) === todayStr).length, [allMatches, todayStr]);
+  const scheduledCount = useMemo(() => sportMatches.filter(m => m.status === "Scheduled").length, [sportMatches]);
+  const liveCount = useMemo(() => sportMatches.filter(m => m.status === "Ongoing" || m.status === "Live").length, [sportMatches]);
+  const todayCount = useMemo(() => sportMatches.filter(m => (m.scheduled_time || m.date || "").slice(0, 10) === todayStr).length, [sportMatches, todayStr]);
 
   const columns = [
     {
@@ -467,7 +355,7 @@ export default function PublicFixtures({ departmentCode, onNavigate }) {
             { id: "UPCOMING", label: `Upcoming Scheduled (${scheduledCount})` },
             { id: "TODAY", label: `Today's Matches (${todayCount})` },
             { id: "LIVE", label: `Live In Progress (${liveCount})` },
-            { id: "ALL", label: `Complete Master Schedule (${allMatches.length})` }
+            { id: "ALL", label: `Complete Master Schedule (${sportMatches.length})` }
           ].map(tab => (
             <button
               key={tab.id}
@@ -530,131 +418,13 @@ export default function PublicFixtures({ departmentCode, onNavigate }) {
         </div>
       </div>
 
-      {/* Filter Toolbar */}
-      <div className="nec-fixtures-toolbar" style={{
-        display: "flex",
-        flexWrap: "wrap",
-        gap: "12px",
-        alignItems: "center",
-        justifyContent: "space-between",
-        background: "var(--nec-surface)",
-        padding: "12px 16px",
-        borderRadius: "10px",
-        border: "1px solid var(--nec-border)"
-      }}>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: "10px", alignItems: "center" }}>
-          {/* Tournament Dropdown */}
-          <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-            <span style={{ fontSize: "0.82rem", fontWeight: 700, color: "var(--nec-text-muted)" }}>Tournament:</span>
-            <select
-              className="nec-fixture-select"
-              value={selectedTournament}
-              onChange={(e) => handleTournamentChange(e.target.value)}
-              style={{
-                padding: "6px 10px",
-                borderRadius: "6px",
-                border: "1px solid var(--nec-border)",
-                background: "var(--nec-surface)",
-                color: "var(--nec-text-main)",
-                fontSize: "0.82rem",
-                fontWeight: 600,
-                maxWidth: "220px"
-              }}
-            >
-              <option value="ALL">All Tournaments</option>
-              {tournaments.map(t => (
-                <option key={t.tournament_id || t.id} value={t.tournament_id || t.id}>
-                  {t.name || t.title}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Event Dropdown */}
-          <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-            <span style={{ fontSize: "0.82rem", fontWeight: 700, color: "var(--nec-text-muted)" }}>Event:</span>
-            <select
-              className="nec-fixture-select"
-              value={selectedEvent}
-              onChange={(e) => { setSelectedEvent(e.target.value); setSelectedRound("ALL"); }}
-              style={{
-                padding: "6px 10px",
-                borderRadius: "6px",
-                border: "1px solid var(--nec-border)",
-                background: "var(--nec-surface)",
-                color: "var(--nec-text-main)",
-                fontSize: "0.82rem",
-                fontWeight: 600,
-                maxWidth: "220px"
-              }}
-            >
-              <option value="ALL">All Events {availableEvents.length > 0 ? `(${availableEvents.length})` : ""}</option>
-              {availableEvents.map(ev => (
-                <option key={ev.id} value={ev.id}>
-                  {ev.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Sport Dropdown */}
-          <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-            <span style={{ fontSize: "0.82rem", fontWeight: 700, color: "var(--nec-text-muted)" }}>Sport:</span>
-            <select
-              className="nec-fixture-select"
-              value={selectedSport}
-              onChange={(e) => setSelectedSport(e.target.value)}
-              style={{
-                padding: "6px 10px",
-                borderRadius: "6px",
-                border: "1px solid var(--nec-border)",
-                background: "var(--nec-surface)",
-                color: "var(--nec-text-main)",
-                fontSize: "0.82rem",
-                fontWeight: 600
-              }}
-            >
-              <option value="ALL">All Sports</option>
-              {availableSports.map(sp => (
-                <option key={sp} value={sp}>{sp}</option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        <label>
-          Stage{" "}
-          <select className="nec-fixture-select" value={roundFilter} onChange={(event) => setSelectedRound(event.target.value)}>
-            <option value="ALL">All stages</option>
-            {availableRounds.map(round => <option key={round} value={round}>{round}</option>)}
-          </select>
-        </label>
-
-        {/* Sort Options */}
-        <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-          <ArrowUpDown size={14} style={{ color: "var(--nec-text-muted)" }} />
-          <span style={{ fontSize: "0.82rem", fontWeight: 700, color: "var(--nec-text-muted)" }}>Sort:</span>
-          <select
-            className="nec-fixture-select"
-            value={sortOption}
-            onChange={(e) => setSortOption(e.target.value)}
-            style={{
-              padding: "6px 10px",
-              borderRadius: "6px",
-              border: "1px solid var(--nec-border)",
-              background: "var(--nec-surface)",
-              color: "var(--nec-text-main)",
-              fontSize: "0.82rem",
-              fontWeight: 600
-            }}
-          >
-            <option value="date_asc">Date & Time (Earliest First)</option>
-            <option value="date_desc">Date & Time (Latest First)</option>
-            <option value="sport_asc">Sport (A to Z)</option>
-            <option value="sport_desc">Sport (Z to A)</option>
-          </select>
-        </div>
-      </div>
+      <label style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
+        Sport
+        <select className="nec-fixture-select" value={selectedSport} onChange={(event) => setSelectedSport(event.target.value)}>
+          <option value="ALL">All Sports</option>
+          {availableSports.map(sport => <option key={sport} value={sport}>{sport}</option>)}
+        </select>
+      </label>
 
       {/* Table / Bracket / Empty State */}
       {loading ? (
@@ -673,7 +443,7 @@ export default function PublicFixtures({ departmentCode, onNavigate }) {
           <p style={{ margin: 0, color: "var(--nec-text-muted)", maxWidth: "560px", marginInline: "auto" }}>
             {statusTab === "UPCOMING"
               ? (liveCount > 0
-                  ? `All upcoming fixtures have already commenced or concluded. There is currently ${liveCount} match live in progress and ${allMatches.length} overall fixtures available in the continuous master schedule.`
+                  ? `All upcoming fixtures have already commenced or concluded. There is currently ${liveCount} match live in progress and ${sportMatches.length} overall fixtures available in the continuous master schedule.`
                   : "All currently scheduled fixtures for this tournament have concluded. You can inspect all past results or browse active tournaments.")
               : "No fixtures match your current filter criteria. Try clearing your filters."}
           </p>
@@ -692,9 +462,9 @@ export default function PublicFixtures({ departmentCode, onNavigate }) {
                 📋 View Complete Master Schedule ({allMatches.length})
               </Button>
             )}
-            {(selectedTournament !== "ALL" || selectedEvent !== "ALL" || selectedSport !== "ALL") && (
-              <Button variant="outline" onClick={() => { setSelectedTournament("ALL"); setSelectedEvent("ALL"); setSelectedSport("ALL"); }}>
-                Reset Filters
+            {selectedSport !== "ALL" && (
+              <Button variant="outline" onClick={() => setSelectedSport("ALL")}>
+                Show All Sports
               </Button>
             )}
             {onNavigate && (
@@ -709,7 +479,7 @@ export default function PublicFixtures({ departmentCode, onNavigate }) {
           columns={columns}
           data={tabFilteredMatches}
           loading={loading}
-          searchPlaceholder="Search by team, sport, date, venue, tournament..."
+          searchable={false}
         />
       )}
     </div>

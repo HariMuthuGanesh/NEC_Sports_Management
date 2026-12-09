@@ -1,3 +1,4 @@
+import { deriveFormatSuggestion } from "./eventFormatDefaults";
 import EventPlacementFields from "./EventPlacementFields";
 import React, { useEffect, useState, useMemo, useCallback } from "react";
 import { 
@@ -406,8 +407,9 @@ export default function TournamentsManager() {
     const firstSport = sports[0];
     setEventForm({
       ...initialEventForm,
+      ...deriveFormatSuggestion(firstSport?.name, "", firstSport?.sport_type),
       sportId: firstSport ? String(firstSport.sport_id) : "",
-      participationType: firstSport?.sport_type === "Both" ? "Team" : (firstSport?.sport_type || "Team"),
+      participationType: /\bchess\b/i.test(firstSport?.name || "") ? "Individual" : (firstSport?.sport_type === "Both" ? "Team" : (firstSport?.sport_type || "Team")),
       minPlayers: firstSport?.min_players || (firstSport?.sport_type === "Individual" ? 1 : 11),
       maxPlayers: firstSport?.max_players || (firstSport?.sport_type === "Individual" ? 1 : 18),
       regDeadline: selectedTournament?.startDate ? selectedTournament.startDate.split("T")[0] : ""
@@ -431,6 +433,9 @@ export default function TournamentsManager() {
     setEventForm({
       name: ev.name || ev.title || "",
       placementScoring: ev.placement_scoring || { kind: "Other" },
+      competitionFormat: ev.competition_format,
+      formatStage: ev.format_stage,
+      fixtureRequirement: ev.fixture_requirement,
       sportId: String(ev.sport_id || ev.sportId || ""),
       genderCategory: ev.gender_category || ev.genderCategory || ev.category || "Men",
       eventCategory: ev.event_category || ev.eventCategory || "Inter-Department",
@@ -480,8 +485,9 @@ export default function TournamentsManager() {
     const sp = sports.find(s => String(s.sport_id) === String(sportId));
     setEventForm(prev => ({
       ...prev,
+      ...deriveFormatSuggestion(sp?.name, prev.name, sp?.sport_type),
       sportId,
-      participationType: sp?.sport_type === "Both" ? "Team" : (sp?.sport_type || "Team"),
+      participationType: /\bchess\b/i.test(sp?.name || "") ? "Individual" : (sp?.sport_type === "Both" ? "Team" : (sp?.sport_type || "Team")),
       minPlayers: sp?.min_players || (sp?.sport_type === "Individual" ? 1 : 11),
       maxPlayers: sp?.max_players || (sp?.sport_type === "Individual" ? 1 : 18)
     }));
@@ -528,6 +534,9 @@ export default function TournamentsManager() {
         category: eventForm.genderCategory,
         event_category: eventForm.eventCategory,
         participation_type: eventForm.participationType,
+        competition_format: eventForm.competitionFormat,
+        format_stage: eventForm.formatStage,
+        fixture_requirement: eventForm.fixtureRequirement,
         min_players: min,
         max_players: max,
         max_teams: Number(eventForm.maxTeams) || 16,
@@ -1182,6 +1191,30 @@ export default function TournamentsManager() {
                 <span>{modalError}</span>
               </div>
             )}
+
+            <label>
+              Result entry
+              <select className="nec-form-input"
+                value={eventForm.fixtureRequirement === "None" ? eventForm.competitionFormat : ""}
+                onChange={event => {
+                  const format = event.target.value;
+                  setEventForm(current => ({
+                    ...current,
+                    participationType: format ? "Individual" : current.participationType,
+                    competitionFormat: format || (current.participationType === "Individual" ? "Individual Head-to-Head" : "Team Match"),
+                    formatStage: format === "Points-Based Competition" ? "Round Robin / League" : format ? "Direct Final" : "Knockout",
+                    fixtureRequirement: format ? "None" : "Required",
+                    maxTeams: format === "Points-Based Competition" ? Math.max(Number(current.maxTeams) || 0, 50) : current.maxTeams
+                  }));
+                }}>
+                <option value="">Match or heat fixtures</option>
+                <option value="Points-Based Competition">Cumulative points (chess)</option>
+                <option value="Timed Race / Heats">Final time (track)</option>
+                <option value="Measured Performance">Final mark (field)</option>
+                {eventForm.fixtureRequirement === "None" && eventForm.competitionFormat === "Single Final" &&
+                  <option value="Single Final">Single Final</option>}
+              </select>
+            </label>
 
             <p>Competition scope: {selectedTournament?.scope === "Inter-Collegiate" ? "Inter College" : "Intra College"}</p>
             <EventPlacementFields scope={selectedTournament?.scope || "Intramural"} value={eventForm.placementScoring}
