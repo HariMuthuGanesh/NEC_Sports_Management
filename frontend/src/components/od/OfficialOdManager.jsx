@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
-import { odApi, sportsApi, tournamentsApi } from "../../services/api/apiServices";
+import { odApi, sportsApi, tournamentsApi, getSecurityHeaders } from "../../services/api/apiServices";
 import { useToast } from "../../context/ToastContext";
 import { Card } from "../common/Card";
 import Button from "../common/Button";
@@ -52,6 +52,36 @@ export default function OfficialOdManager() {
 
   // Preview PDF modal state
   const [previewDoc, setPreviewDoc] = useState(null);
+  const [previewUrl, setPreviewUrl] = useState("");
+  const [previewError, setPreviewError] = useState("");
+
+  useEffect(() => {
+    if (!previewDoc) return;
+    const controller = new AbortController();
+    let objectUrl;
+    setPreviewUrl("");
+    setPreviewError("");
+
+    fetch(`${API_BASE_URL}/api/od/official-documents/${previewDoc.document_id}/view`, {
+      credentials: "include",
+      headers: getSecurityHeaders(),
+      signal: controller.signal
+    }).then((response) => {
+      if (!response.ok) throw new Error("Could not load the private OD document.");
+      return response.blob();
+    }).then((pdf) => {
+      if (controller.signal.aborted) return;
+      objectUrl = URL.createObjectURL(pdf);
+      setPreviewUrl(objectUrl);
+    }).catch((error) => {
+      if (!controller.signal.aborted) setPreviewError(error.message);
+    });
+
+    return () => {
+      controller.abort();
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [previewDoc]);
 
   const fileInputRef = useRef(null);
 
@@ -537,11 +567,9 @@ export default function OfficialOdManager() {
             </div>
 
             <div className="nec-pdf-modal-body">
-              <iframe
-                src={`${API_BASE_URL}/api/od/public/official-documents/${previewDoc.document_id}/view`}
-                title={`Official OD PDF - ${previewDoc.sport_name} ${previewDoc.department_code}`}
-                className="nec-pdf-iframe"
-              />
+              {previewUrl ? (
+                <iframe src={previewUrl} title="Official OD PDF" className="nec-pdf-iframe" />
+              ) : <p role="status">{previewError || "Loading document?"}</p>}
             </div>
 
             <div className="nec-pdf-modal-footer">
@@ -549,15 +577,11 @@ export default function OfficialOdManager() {
                 <CheckCircle size={15} style={{ color: "#10b981", verticalAlign: "middle", marginRight: "4px" }} />
                 Officially verified Principal-signed OD letter on record.
               </span>
-              <a
-                href={`${API_BASE_URL}/api/od/public/official-documents/${previewDoc.document_id}/view`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="nec-btn nec-btn-primary nec-btn-sm"
-                style={{ textDecoration: "none" }}
-              >
-                Open in New Tab / Download
-              </a>
+              {previewUrl && (
+                <a href={previewUrl} download={previewDoc.file_name || "official-od.pdf"} className="nec-btn nec-btn-primary nec-btn-sm">
+                  Download PDF
+                </a>
+              )}
             </div>
           </div>
         </div>

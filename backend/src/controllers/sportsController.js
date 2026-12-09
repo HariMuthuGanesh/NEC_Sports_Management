@@ -50,6 +50,7 @@ import {
     deleteAnnouncement as deleteAnnouncementSql
 } from '../models/sql/announcementSqlModel.js';
 import { ensureStudentAndUserExists, setStudentSportsInterest } from '../services/studentProvisionService.js';
+import { resolveSportsRecipients } from '../services/sportsRecipients.js';
 import { sendAnnouncementEmail, buildCollegeEmail } from '../services/emailService.js';
 import {
     searchStudents as searchStudentsSql,
@@ -573,167 +574,53 @@ export const getAnnouncements = async (req, res, next) => {
     }
 };
 
-const dispatchAnnouncementToInterestedStudents = async (announcement) => {
-    const status = announcement.status || 'Published';
-    const emailScope = announcement.email_scope || (announcement.send_email === false ? 'none' : 'all');
-    if (status !== 'Published' || announcement.send_email === false || emailScope === 'none') {
-        return { queued: false, recipientCount: 0 };
-    }
-
-    let recipients = [];
-
-    if (emailScope === 'custom') {
-        const regList = Array.isArray(announcement.email_register_numbers)
-            ? announcement.email_register_numbers.map(r => String(r || '').trim()).filter(Boolean)
-            : [];
-        const idList = Array.isArray(announcement.email_student_ids)
-            ? announcement.email_student_ids.map(Number).filter(n => !isNaN(n) && n > 0)
-            : [];
-
-        if (idList.length > 0) {
-            const placeholders = idList.map(() => '?').join(',');
-            const [rows] = await pool.execute(
-                `SELECT s.register_number, u.email
-                 FROM students s
-                 LEFT JOIN users u ON u.id = s.user_id
-                 WHERE s.student_id IN (${placeholders})`,
-                idList
-            );
-            rows.forEach(r => {
-                const addr = buildCollegeEmail(r.register_number) || (r.email && String(r.email).trim());
-                if (addr) recipients.push(addr);
-            });
-        }
-        regList.forEach(reg => {
-            const addr = buildCollegeEmail(reg);
-            if (addr) recipients.push(addr);
-        });
-    } else if (emailScope === 'sport' && announcement.email_sport_id) {
-        const sportId = Number(announcement.email_sport_id);
-        const [rows] = await pool.execute(
-            `SELECT DISTINCT s.register_number, u.email
-             FROM students s
-             LEFT JOIN users u ON u.id = s.user_id
-             WHERE s.interested_in_sports = 1
-               AND (u.id IS NULL OR u.is_active = 1)
-               AND (
-                 EXISTS (
-                   SELECT 1 FROM team_members tm
-                   JOIN teams t ON t.team_id = tm.team_id
-                   WHERE tm.student_id = s.student_id AND t.sport_id = ? AND t.status <> 'Disqualified'
-                 )
-                 OR EXISTS (
-                   SELECT 1 FROM event_results er
-                   JOIN events ev ON ev.event_id = er.event_id
-                   WHERE er.student_id = s.student_id AND ev.sport_id = ?
-                 )
-               )`,
-            [sportId, sportId]
-        );
-        recipients = rows
-            .map(r => buildCollegeEmail(r.register_number) || (r.email && String(r.email).trim()))
-            .filter(Boolean);
-    } else {
-        const targetDept = emailScope === 'department'
-            ? (announcement.email_department_id || announcement.target_department_id || announcement.department_id || null)
-            : (announcement.target_department_id || announcement.department_id || null);
-
-        const params = [];
-        let sql = `
-            SELECT s.register_number, u.email
-            FROM students s
-            LEFT JOIN users u ON u.id = s.user_id
-            WHERE s.interested_in_sports = 1
-              AND (u.id IS NULL OR u.is_active = 1)
-        `;
-        if (targetDept) {
-            sql += ' AND s.department_id = ?';
-            params.push(targetDept);
-        }
-
-        const [rows] = await pool.execute(sql, params);
-        recipients = rows
-            .map(r => buildCollegeEmail(r.register_number) || (r.email && String(r.email).trim()))
-            .filter(Boolean);
-    }
-
-    recipients = [...new Set(recipients)];
-    if (recipients.length === 0) {
-        return { queued: false, recipientCount: 0 };
-    }
-
-    // Fire-and-forget batch email delivery so API response stays fast
-    sendAnnouncementEmail({
-        recipients,
-        title: announcement.title || 'New Announcement',
-        content: announcement.content || '',
-        priority: announcement.priority || 'Medium',
-        category: announcement.category || 'General',
-        targetAudience: announcement.target_audience || 'All'
-    }).catch(err => console.error('[Announcement Email Dispatch Error]', err.message));
-
-    return { queued: true, recipientCount: recipients.length };
+export const previewAnnouncementRecipients = async (req, res, next) => {
+    try {
+        const recipients = await resolveSportsRecipients(req.body);
+        return res.json({ success: true, data: { recipientCount: recipients.length } });
+    } catch (error) { next(error); }
 };
+
+const prepareAnnouncement = async (body) => {
+    const scope = body.email_scope ?? 'none';
+    const recipients = await resolveSportsRecipients(body);
+    if (scope !== 'none' && body.status === 'Scheduled') {
+        throw Object.assign(new Error('Email delivery is available when publishing manually.'), { statusCode: 400 });
+    }
+    const fields = scope === 'none' ? body : { ...body, target_audience: 'Email only' };
+    return { fields, recipients };
+};
+
+const deliverAnnouncement = (announcement, recipients) => sendAnnouncementEmail({
+    recipients,
+    title: announcement.title,
+    content: announcement.content,
+    priority: announcement.priority,
+    category: announcement.category,
+    targetAudience: announcement.target_audience
+});
 
 export const createAnnouncementController = async (req, res, next) => {
     try {
-        const authorId = req.user?.id || 1;
-        const id = await createAnnouncementSql({ ...req.body, author_user_id: authorId });
-        
-        if (req.body.priority === 'High' || req.body.priority === 'Urgent') {
-            const title = req.body.title || 'New Announcement';
-            const message = req.body.content || 'A high-priority announcement has been posted.';
-            
-            if (req.body.target_department_id || req.body.department_id) {
-                const targetDept = req.body.target_department_id || req.body.department_id;
-                await notifyDepartmentStudents(targetDept, {
-                    title: `[Urgent] ${title}`,
-                    message,
-                    type: 'ANNOUNCEMENT'
-                });
-            } else {
-                const [allUsers] = await pool.execute('SELECT id FROM users WHERE is_active = 1');
-                if (allUsers.length > 0) {
-                    await notifyUsers(allUsers.map(u => u.id), {
-                        title: `[Urgent] ${title}`,
-                        message,
-                        type: 'ANNOUNCEMENT'
-                    });
-                }
-            }
-        }
-
-        const emailDispatch = await dispatchAnnouncementToInterestedStudents(req.body);
-        
-        return res.status(201).json({
-            success: true,
-            data: {
-                announcement_id: id,
-                ...req.body,
-                emailRecipientsCount: emailDispatch.recipientCount
-            }
-        });
-    } catch (err) {
-        next(err);
-    }
+        const { fields, recipients } = await prepareAnnouncement(req.body);
+        const id = await createAnnouncementSql({ ...fields, author_user_id: req.user.id });
+        const delivery = (fields.status ?? 'Published') === 'Published' && fields.email_scope !== 'none' && fields.email_scope
+            ? await deliverAnnouncement(fields, recipients) : null;
+        return res.status(201).json({ success: true, data: { announcement_id: id, delivery } });
+    } catch (error) { next(error); }
 };
 
 export const updateAnnouncementController = async (req, res, next) => {
     try {
-        const [[existing]] = await pool.execute('SELECT status FROM announcements WHERE announcement_id = ? LIMIT 1', [req.params.id]);
-        const success = await updateAnnouncementSql(req.params.id, req.body);
-        if (!success) {
-            return res.status(404).json({ success: false, error: { message: "Announcement not found" } });
+        const { fields, recipients } = await prepareAnnouncement(req.body);
+        const [[existing]] = await pool.execute('SELECT * FROM announcements WHERE announcement_id = ?', [req.params.id]);
+        if (!existing || !await updateAnnouncementSql(req.params.id, fields)) {
+            return res.status(404).json({ success: false, error: { message: 'Announcement not found.' } });
         }
-
-        if (existing && existing.status !== 'Published' && req.body.status === 'Published') {
-            await dispatchAnnouncementToInterestedStudents(req.body);
-        }
-
-        return res.json({ success: true, data: { message: "Announcement updated successfully" } });
-    } catch (err) {
-        next(err);
-    }
+        const delivery = existing.status !== 'Published' && fields.status === 'Published' && fields.email_scope && fields.email_scope !== 'none'
+            ? await deliverAnnouncement({ ...existing, ...fields }, recipients) : null;
+        return res.json({ success: true, data: { delivery } });
+    } catch (error) { next(error); }
 };
 
 export const cancelAnnouncementController = async (req, res, next) => {
@@ -1017,6 +904,8 @@ export const getPublicHomeSummary = async (req, res, next) => {
                 a.published_at
             FROM announcements a
             WHERE (a.status = 'Published' OR a.status IS NULL)
+              AND (a.target_audience = 'All' OR a.target_audience IS NULL)
+              AND a.target_department_id IS NULL
             ORDER BY a.created_at DESC
             LIMIT 4
         `);

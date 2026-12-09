@@ -8,7 +8,7 @@ import ErrorState from "../../components/common/ErrorState";
 import SkeletonLoader from "../../components/common/SkeletonLoader";
 import PublicInfoCard from "../../components/common/PublicInfoCard";
 import {
-  Trophy, Users, Radio, Calendar, Megaphone, ArrowRight, FileCheck,
+  Trophy, Users, Radio, Calendar, Megaphone, ArrowRight,
   Award, MapPin, Building, Clock, ChevronRight, Image as ImageIcon,
   CheckCircle, Globe, Shield, ExternalLink
 } from "lucide-react";
@@ -225,9 +225,6 @@ export default function PublicHome({ onNavigate }) {
         </button>
         <button type="button" onClick={() => onNavigate("public_leaderboard")}>
           <Award size={16} style={{ color: "#eab308" }} /> Rankings & Tally <ArrowRight size={14} />
-        </button>
-        <button type="button" onClick={() => onNavigate("public_od_list")}>
-          <FileCheck size={16} style={{ color: "#10b981" }} /> OD Verification <ArrowRight size={14} />
         </button>
         <button type="button" onClick={() => onNavigate("public_gallery")}>
           <ImageIcon size={16} style={{ color: "#8b5cf6" }} /> Event Gallery <ArrowRight size={14} />
@@ -727,10 +724,8 @@ export default function PublicHome({ onNavigate }) {
             <div>
               <div style={{ fontWeight: 700, fontSize: "0.88rem", color: "#f5c451", marginBottom: "10px" }}>VERIFICATION & NOTICES</div>
               <div style={{ display: "flex", flexDirection: "column", gap: "6px", fontSize: "0.82rem" }}>
-                <span style={{ cursor: "pointer", color: "rgba(255,255,255,0.8)" }} onClick={() => onNavigate("public_od_list")}>Official OD Letter Verification</span>
                 <span style={{ cursor: "pointer", color: "rgba(255,255,255,0.8)" }} onClick={() => onNavigate("public_announcements")}>Sports Announcements</span>
                 <span style={{ cursor: "pointer", color: "rgba(255,255,255,0.8)" }} onClick={() => onNavigate("public_gallery")}>Event Photos</span>
-                <span style={{ cursor: "pointer", color: "rgba(255,255,255,0.8)" }} onClick={() => onNavigate("login")}>System Admin Sign In</span>
               </div>
             </div>
           </div>

@@ -495,13 +495,14 @@ export const publicApi = {
 
 /* --- Announcements API --- */
 export const announcementsApi = {
-  getAnnouncements: (params = {}) => {
+  getAnnouncements: (params = {}, admin = false) => {
     const qs = new URLSearchParams(
       Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '' && v !== 'ALL')
     ).toString();
-    return apiFetch(`/announcements${qs ? `?${qs}` : ''}`);
+    return apiFetch(`${admin ? "/admin" : ""}/announcements${qs ? `?${qs}` : ''}`);
   },
-  getAll: (params = {}) => announcementsApi.getAnnouncements(params),
+  getAll: (params = {}) => announcementsApi.getAnnouncements(params, true),
+  previewRecipients: (data) => apiFetch("/announcements/recipients/preview", "POST", data),
   addAnnouncement: (data) => apiFetch("/announcements", "POST", data),
   createAnnouncement: (data) => apiFetch("/announcements", "POST", data),
   updateAnnouncement: (id, data) => apiFetch(`/announcements/${id}`, "PUT", data),
@@ -585,14 +586,6 @@ export const odApi = {
   getById: (requestId) => apiFetch(`/od/${requestId}`),
   approve: (requestId) => apiFetch(`/od/${requestId}/approve`, 'PATCH'),
   reject: (requestId, reason) => apiFetch(`/od/${requestId}/reject`, 'PATCH', { reason }),
-  getPublicOdList: (params = {}) => {
-    const qs = new URLSearchParams(
-      Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '')
-    ).toString();
-    return apiFetch(`/od/public${qs ? '?' + qs : ''}`);
-  },
-  getPublicOdSports: () => apiFetch('/od/public/sports'),
-  
   // Official Signed OD Documents (Sport-wise & Dept-wise Principal approved PDF)
   uploadOfficialDoc: (formData) => apiFetchFull('/od/official-documents/upload', 'POST', formData),
   getOfficialDocs: (params = {}) => {
@@ -601,14 +594,7 @@ export const odApi = {
     ).toString();
     return apiFetch(`/od/official-documents${qs ? '?' + qs : ''}`);
   },
-  deleteOfficialDoc: (id) => apiFetch(`/od/official-documents/${id}`, 'DELETE'),
-  getPublicOfficialDocs: (params = {}) => {
-    const qs = new URLSearchParams(
-      Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '')
-    ).toString();
-    return apiFetch(`/od/public/official-documents${qs ? '?' + qs : ''}`);
-  },
-  getPublicOfficialDocOptions: () => apiFetch('/od/public/official-documents/options')
+  deleteOfficialDoc: (id) => apiFetch(`/od/official-documents/${id}`, 'DELETE')
 };
 
 /* --- Department Sport Captains & Squad API ---

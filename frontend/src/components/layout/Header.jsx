@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
-import { BellRing, Menu, Globe, LogIn, Megaphone } from "lucide-react";
+import { BellRing, Menu, Globe, Megaphone } from "lucide-react";
 import { useAuth, ROLES } from "../../context/AuthContext";
 import { notificationsApi } from "../../services/api/apiServices";
 import NotificationDrawer from "../notifications/NotificationDrawer";
@@ -180,17 +180,6 @@ export default function Header({ onToggleSidebar, isSidebarOpen, onSelectNav, ac
           <Megaphone size={18} />
         </button>
 
-        {/* Guests get a sign-in button. Signed-in users see their profile and log out in the sidebar. */}
-        {currentUser.role === ROLES.PUBLIC && (
-          <button
-            className="nec-header-signin-btn"
-            onClick={() => onSelectNav?.("login")}
-            title="System Admin Sign In"
-          >
-            <LogIn size={15} />
-            <span>System Admin Sign In</span>
-          </button>
-        )}
       </div>
     </header>
   );

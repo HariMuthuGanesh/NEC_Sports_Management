@@ -62,7 +62,7 @@ export const getAllAnnouncements = async (filters = {}) => {
 
     // Public / non-admin users should only see Published items
     if (userRole !== 'Admin') {
-        conditions.push("a.status = 'Published'");
+        conditions.push("a.status = 'Published' AND (a.target_audience = 'All' OR a.target_audience IS NULL) AND a.target_department_id IS NULL");
     } else if (status && status !== 'ALL') {
         conditions.push("a.status = ?");
         params.push(status);

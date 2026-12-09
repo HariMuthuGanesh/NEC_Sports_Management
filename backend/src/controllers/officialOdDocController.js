@@ -329,8 +329,8 @@ export const getPublicOfficialOdFilterOptionsController = async (req, res, next)
 };
 
 /**
- * Public endpoint: View official PDF document inline
- * GET /api/public/od/official-documents/:id/view
+ * System Admin endpoint: View official PDF document inline
+ * GET /api/od/official-documents/:id/view
  */
 export const viewOfficialOdPdfController = async (req, res, next) => {
   try {
@@ -340,15 +340,16 @@ export const viewOfficialOdPdfController = async (req, res, next) => {
       return res.status(404).json({ success: false, error: { message: 'Official signed document not found or inactive.' } });
     }
 
+    res.setHeader('Cache-Control', 'private, no-store');
     if (!doc.file_path || !fs.existsSync(doc.file_path)) {
       // Try resolving relative path from uploads dir
-      const fallbackPath = path.resolve(process.cwd(), doc.file_path.replace(/^[/\\]+/, ''));
+      const fallbackPath = path.resolve(process.cwd(), (doc.file_path || '').replace(/^[/\\]+/, ''));
       const directUploads = path.resolve(process.cwd(), 'uploads', 'od_documents', doc.file_name);
       const backendUploads = path.resolve(process.cwd(), 'backend', 'uploads', 'od_documents', doc.file_name);
 
-      const resolved = fs.existsSync(doc.file_path)
+      const resolved = doc.file_path && fs.existsSync(doc.file_path)
         ? doc.file_path
-        : fs.existsSync(fallbackPath)
+        : doc.file_path && fs.existsSync(fallbackPath)
         ? fallbackPath
         : fs.existsSync(directUploads)
         ? directUploads

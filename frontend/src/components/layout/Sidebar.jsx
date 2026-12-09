@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import {
   LayoutDashboard, Trophy, Calendar, Users, Building2, FileText,
   Megaphone, Radio, Image, Award, UserCheck, X, Edit3, Home, Shield, Settings,
-  LogIn, FileCheck, ChevronDown, ChevronLeft, ChevronRight, Sun, Moon, User, LogOut
+  ChevronDown, ChevronLeft, ChevronRight, Sun, Moon, User, LogOut
 } from "lucide-react";
 import { useAuth, ROLES } from "../../context/AuthContext";
 import { useToast } from "../../context/ToastContext";
@@ -127,10 +127,8 @@ export default function Sidebar({
               { id: "public_live", label: t.liveScores, icon: Radio },
               { id: "public_fixtures", label: t.fixtures, icon: Calendar },
               { id: "public_leaderboard", label: t.leaderboard, icon: Award },
-              { id: "public_od_list", label: "OD Verification", icon: FileCheck },
               { id: "public_gallery", label: t.gallery, icon: Image },
-              { id: "public_announcements", label: t.announcements, icon: Megaphone },
-              { id: "login", label: "System Admin Sign In", icon: LogIn }
+              { id: "public_announcements", label: t.announcements, icon: Megaphone }
             ]
           }
         ];
@@ -312,24 +310,7 @@ export default function Sidebar({
               </button>
             </div>
 
-            {/* User Profile / Admin card or Guest Sign-in — placed directly above Settings */}
-            {isPublic ? (activeNav !== "public_home" && (
-              <button
-                type="button"
-                className="nec-sidebar-profile nec-sidebar-signin"
-                onClick={() => activate("login")}
-                aria-label="System Admin Sign In"
-              >
-                <span className="nec-sidebar-avatar" aria-hidden="true"><LogIn size={16} /></span>
-                {showLabel && (
-                  <span className="nec-sidebar-profile-text">
-                    <span className="nec-sidebar-profile-name">System Admin Sign In</span>
-                    <span className="nec-sidebar-profile-sub">Sports portal</span>
-                  </span>
-                )}
-                {!showLabel && <span className="nec-rail-tooltip" aria-hidden="true">System Admin Sign In</span>}
-              </button>
-            )) : (
+            {!isPublic && (
               <div className="nec-sidebar-user-card" title={profileName}>
                 <div className="nec-sidebar-profile">
                   <span className="nec-sidebar-avatar" aria-hidden="true"><User size={16} /></span>

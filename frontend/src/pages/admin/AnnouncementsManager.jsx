@@ -20,7 +20,6 @@ import {
   Activity,
   Building,
   Users,
-  AlertTriangle,
   Search,
   Filter,
   Mail
@@ -37,7 +36,7 @@ const CATEGORIES = [
 ];
 
 const PRIORITIES = ["Low", "Medium", "High", "Urgent"];
-const AUDIENCES = ["All", "Students", "Staff", "Coordinators"];
+const AUDIENCES = ["All", "Email only", "Students", "Staff", "Coordinators"];
 const STATUS_TABS = ["ALL", "Published", "Scheduled", "Draft", "Expired", "Cancelled"];
 
 export default function AnnouncementsManager() {
@@ -83,8 +82,8 @@ export default function AnnouncementsManager() {
     scheduled_publish_time: "",
     expires_at: "",
     status: "Published",
-    email_scope: "all",
-    email_department_id: "",
+    email_scope: "none",
+    email_department_ids: [],
     email_sport_id: ""
   });
 
@@ -121,7 +120,7 @@ export default function AnnouncementsManager() {
   const loadAnnouncements = () => {
     setLoading(true);
     setError(null);
-    announcementsApi.getAnnouncements({
+    announcementsApi.getAll({
       status: statusTab !== "ALL" ? statusTab : undefined,
       category: filterCategory !== "ALL" ? filterCategory : undefined,
       priority: filterPriority !== "ALL" ? filterPriority : undefined,
@@ -156,8 +155,8 @@ export default function AnnouncementsManager() {
       scheduled_publish_time: "",
       expires_at: "",
       status: "Published",
-      email_scope: "all",
-      email_department_id: "",
+      email_scope: "none",
+      email_department_ids: [],
       email_sport_id: ""
     });
     setSelectedStudents([]);
@@ -188,14 +187,34 @@ export default function AnnouncementsManager() {
       scheduled_publish_time: toDatetimeLocal(ann.scheduled_publish_time),
       expires_at: toDatetimeLocal(ann.expires_at),
       status: ann.status || "Published",
-      email_scope: "all",
-      email_department_id: ann.target_department_id ? String(ann.target_department_id) : "",
+      email_scope: "none",
+      email_department_ids: ann.target_department_id ? [String(ann.target_department_id)] : [],
       email_sport_id: ""
     });
     setSelectedStudents([]);
     setStudentQuery("");
     setStudentResults([]);
     setIsModalOpen(true);
+  };
+
+  const [preview, setPreview] = useState(null);
+  useEffect(() => setPreview(null), [formData, selectedStudents]);
+
+  const emailAudience = () => ({
+    email_scope: formData.email_scope,
+    email_department_ids: formData.email_department_ids.map(Number),
+    email_sport_id: formData.email_sport_id,
+    event_id: formData.event_id ? Number(formData.event_id) : null,
+    email_register_numbers: selectedStudents.map(student => student.registerNumber)
+  });
+
+  const previewRecipients = async () => {
+    try {
+      const result = await announcementsApi.previewRecipients(emailAudience());
+      setPreview(result.recipientCount);
+    } catch (error) {
+      toast.error(error.message);
+    }
   };
 
   const handleSubmit = async (chosenStatus) => {
@@ -214,7 +233,7 @@ export default function AnnouncementsManager() {
       return;
     }
 
-    if (chosenStatus === "Published" && formData.email_scope === "department" && !formData.email_department_id) {
+    if (chosenStatus === "Published" && formData.email_scope === "department" && !formData.email_department_ids.length) {
       toast.error("Please select a department for department-wise email.");
       return;
     }
@@ -227,28 +246,33 @@ export default function AnnouncementsManager() {
       return;
     }
 
+    if (chosenStatus === "Scheduled" && formData.email_scope !== "none") {
+      toast.error("Publish manually to send an email announcement.");
+      return;
+    }
+    if (chosenStatus === "Published" && formData.email_scope === "event" && !formData.event_id) {
+      toast.error("Select the event whose registrants should receive the email.");
+      return;
+    }
+
     setSubmitting(true);
     const payload = {
       ...formData,
       status: chosenStatus,
       tournament_id: formData.tournament_id ? Number(formData.tournament_id) : null,
-      event_id: formData.event_id ? Number(formData.event_id) : null,
       target_department_id: formData.target_department_id ? Number(formData.target_department_id) : null,
       scheduled_publish_time: chosenStatus === "Scheduled" ? formData.scheduled_publish_time : null,
       expires_at: formData.expires_at || null,
-      send_email: formData.email_scope !== "none",
-      email_scope: formData.email_scope,
-      email_department_id: formData.email_department_id ? Number(formData.email_department_id) : null,
-      email_sport_id: formData.email_sport_id ? Number(formData.email_sport_id) : null,
-      email_register_numbers: selectedStudents.map(s => s.registerNumber)
+      ...emailAudience()
     };
 
     try {
+      let result;
       if (editingId) {
-        await announcementsApi.updateAnnouncement(editingId, payload);
+        result = await announcementsApi.updateAnnouncement(editingId, payload);
         toast.success("Announcement updated successfully.");
       } else {
-        await announcementsApi.createAnnouncement(payload);
+        result = await announcementsApi.createAnnouncement(payload);
         toast.success(
           chosenStatus === "Scheduled"
             ? "Announcement scheduled successfully."
@@ -256,6 +280,12 @@ export default function AnnouncementsManager() {
             ? "Draft saved successfully."
             : "Announcement published successfully."
         );
+      }
+      if (result?.delivery) {
+        const { sentCount, reason, success } = result.delivery;
+        if (reason === "EMAIL_NOT_CONFIGURED") toast.error("Announcement saved. SMTP is required for email delivery.");
+        else if (!success) toast.error(`Email delivery returned errors. Sent to ${sentCount} students.`);
+        else toast.success(`Email sent to ${sentCount} students.`);
       }
       setIsModalOpen(false);
       loadAnnouncements();
@@ -765,8 +795,9 @@ export default function AnnouncementsManager() {
                   onChange={e => setFormData(prev => ({ ...prev, email_scope: e.target.value }))}
                 >
                   <option value="all">All Sports-Interested Students</option>
-                  <option value="department">Department-Wise (Interested Students)</option>
-                  <option value="sport">Sport-Wise (Participants / Squads)</option>
+                  <option value="department">Students from Selected Departments</option>
+                  <option value="sport">Students Interested in a Specific Sport</option>
+                  <option value="event">Students Registered for the Linked Event</option>
                   <option value="custom">Particular Student(s)</option>
                   <option value="none">Do Not Send Email</option>
                 </select>
@@ -778,10 +809,10 @@ export default function AnnouncementsManager() {
                   <select
                     className="nec-input"
                     style={{ width: "100%", boxSizing: "border-box" }}
-                    value={formData.email_department_id}
-                    onChange={e => setFormData(prev => ({ ...prev, email_department_id: e.target.value }))}
+                    value={formData.email_department_ids}
+                    multiple
+                    onChange={e => setFormData(prev => ({ ...prev, email_department_ids: Array.from(e.target.selectedOptions, option => option.value) }))}
                   >
-                    <option value="">-- Choose Department --</option>
                     {departments.map(d => (
                       <option key={d.id} value={d.id}>{d.name} ({d.code})</option>
                     ))}
@@ -806,6 +837,14 @@ export default function AnnouncementsManager() {
                 </div>
               )}
             </div>
+
+            {formData.email_scope !== "none" && (
+              <div>
+                <p>This announcement will be private and delivered by email when published. Select the audience again when publishing a saved draft.</p>
+                <Button type="button" variant="outline" onClick={previewRecipients}>Preview recipients</Button>
+                {preview !== null && <span role="status"> {preview} recipients</span>}
+              </div>
+            )}
 
             {formData.email_scope === "custom" && (
               <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>

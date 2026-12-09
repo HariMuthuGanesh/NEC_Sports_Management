@@ -1263,7 +1263,7 @@ export default function TournamentsManager() {
             <label>
               <input type="checkbox" checked={Boolean(eventForm.applicationsEnabled)}
                 onChange={(e) => setEventForm(prev => ({ ...prev, applicationsEnabled: e.target.checked }))} />
-              Accept student applications
+              Enable student applications when IMS is connected
             </label>
 
             <div className="nec-grid-3">

@@ -1435,7 +1435,7 @@ export default function EventsManager() {
           <label>
             <input type="checkbox" checked={formData.applicationsEnabled}
               onChange={(e) => setFormData(prev => ({ ...prev, applicationsEnabled: e.target.checked }))} />
-            Accept student applications
+            Enable student applications when IMS is connected
           </label>
 
           {/* Event Status & Registration Status */}

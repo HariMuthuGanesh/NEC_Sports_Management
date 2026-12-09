@@ -19,7 +19,6 @@ import PublicFixtures from "./pages/public/PublicFixtures";
 import PublicLeaderboard from "./pages/public/PublicLeaderboard";
 import PublicGallery from "./pages/public/PublicGallery";
 import PublicAnnouncements from "./pages/public/PublicAnnouncements";
-import PublicOdList from "./pages/public/PublicOdList";
 
 // Admin / Sports Administrator Pages
 import AdminDashboard from "./pages/admin/AdminDashboard";
@@ -48,24 +47,44 @@ import CollegeTeamBuilder from "./pages/admin/CollegeTeamBuilder";
 // Auth Pages
 import LoginPage from "./pages/auth/LoginPage";
 
+const ADMIN_LOGIN_PATH = "/admin/login";
+const isAdminLoginPath = () => window.location.pathname.replace(/\/$/, "") === ADMIN_LOGIN_PATH
+  || (window.location.pathname.replace(/\/$/, "") === "/admin" && window.location.hash === "#/login");
+
 function MainApp() {
   const { currentUser } = useAuth();
   const getDefaultNav = (role) => role === ROLES.ADMIN ? "admin_dash" : "public_home";
 
   const [activeNav, setActiveNavState] = useState(() => {
+    if (isAdminLoginPath()) return "login";
     try {
       const savedNav = sessionStorage.getItem("nec_sports_active_nav");
-      if (currentUser?.role === ROLES.ADMIN && savedNav) return savedNav;
+      if (currentUser?.role === ROLES.ADMIN && savedNav && !["login", "public_od_list"].includes(savedNav)) return savedNav;
     } catch { }
     return getDefaultNav(currentUser?.role);
   });
 
   const setActiveNav = (nav) => {
+    if (nav === "login" && window.location.pathname !== ADMIN_LOGIN_PATH) {
+      window.history.pushState(null, "", ADMIN_LOGIN_PATH);
+    } else if (nav !== "login" && isAdminLoginPath()) {
+      window.history.replaceState(null, "", "/");
+    }
     setActiveNavState(nav);
     try {
       sessionStorage.setItem("nec_sports_active_nav", nav);
     } catch { }
   };
+
+  useEffect(() => {
+    if (isAdminLoginPath() && window.location.pathname !== ADMIN_LOGIN_PATH) {
+      window.history.replaceState(null, "", ADMIN_LOGIN_PATH);
+    }
+
+    const handleHistory = () => setActiveNavState(isAdminLoginPath() ? "login" : "public_home");
+    window.addEventListener("popstate", handleHistory);
+    return () => window.removeEventListener("popstate", handleHistory);
+  }, []);
 
   useEffect(() => {
     const isPublicPage = activeNav.startsWith("public_") || activeNav.startsWith("team_");
@@ -118,8 +137,6 @@ function MainApp() {
         return <PublicGallery onNavigate={(nav) => setActiveNav(nav)} />;
       case "public_announcements":
         return <PublicAnnouncements onNavigate={(nav) => setActiveNav(nav)} />;
-      case "public_od_list":
-        return <PublicOdList onNavigate={(nav) => setActiveNav(nav)} />;
 
       // Protected Admin / Director of Physical Education Routes
       case "admin_college_teams":

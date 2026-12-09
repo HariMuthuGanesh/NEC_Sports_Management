@@ -37,13 +37,14 @@ function formatDateTime(val) {
 }
 
 export default function PublicFixtures({ departmentCode, onNavigate }) {
-  const [scope, setScope] = useState("ALL"); // 'ALL', 'Intramural', 'Inter-Collegiate'
+  const [scope, setScope] = useState("Intramural");
   const [statusTab, setStatusTab] = useState("UPCOMING"); // 'UPCOMING', 'TODAY', 'LIVE', 'ALL'
   const [userSelectedTab, setUserSelectedTab] = useState(false);
   const [viewMode, setViewMode] = useState("table"); // 'table' | 'bracket'
   const [selectedTournament, setSelectedTournament] = useState("ALL");
   const [selectedEvent, setSelectedEvent] = useState("ALL");
   const [selectedSport, setSelectedSport] = useState("ALL");
+  const [selectedRound, setSelectedRound] = useState("ALL");
   const [sortOption, setSortOption] = useState("date_asc");
   const [tournaments, setTournaments] = useState([]);
   const [eventsList, setEventsList] = useState([]);
@@ -86,7 +87,7 @@ export default function PublicFixtures({ departmentCode, onNavigate }) {
       .catch(() => setEventsList([]));
   }, [selectedTournament, scope]);
 
-  const allMatches = rawMatches || [];
+  const allMatches = useMemo(() => rawMatches || [], [rawMatches]);
   const todayStr = useMemo(() => new Date().toISOString().slice(0, 10), []);
 
   // Distinct available sports
@@ -141,7 +142,17 @@ export default function PublicFixtures({ departmentCode, onNavigate }) {
     setSelectedEvent("ALL");
   };
 
-  // Filter by statusTab, department, tournament, event and sport
+  const availableRounds = useMemo(() => {
+    const rounds = allMatches.filter((match) =>
+      (selectedTournament === "ALL" || String(match.tournament_id || match.tournamentId) === selectedTournament)
+      && (selectedEvent === "ALL" || String(match.event_id || match.eventId) === selectedEvent)
+    ).map((match) => match.round || "League");
+    return [...new Set(rounds)].sort();
+  }, [allMatches, selectedTournament, selectedEvent]);
+
+  const roundFilter = availableRounds.includes(selectedRound) ? selectedRound : "ALL";
+
+  // Filter the fixture list before sorting and rendering either view.
   const tabFilteredMatches = useMemo(() => {
     let list = [...allMatches];
 
@@ -176,6 +187,8 @@ export default function PublicFixtures({ departmentCode, onNavigate }) {
       list = list.filter(m => (m.sport_name || m.sport || "").toLowerCase() === selectedSport.toLowerCase());
     }
 
+    if (roundFilter !== "ALL") list = list.filter(match => (match.round || "League") === roundFilter);
+
     // Sort
     list.sort((a, b) => {
       const timeA = new Date(a.scheduled_time || a.date || 0).getTime();
@@ -193,7 +206,7 @@ export default function PublicFixtures({ departmentCode, onNavigate }) {
     });
 
     return list;
-  }, [allMatches, departmentCode, statusTab, todayStr, selectedTournament, selectedEvent, selectedSport, sortOption]);
+  }, [allMatches, departmentCode, statusTab, todayStr, selectedTournament, selectedEvent, selectedSport, roundFilter, sortOption]);
 
   const scheduledCount = useMemo(() => allMatches.filter(m => m.status === "Scheduled").length, [allMatches]);
   const liveCount = useMemo(() => allMatches.filter(m => m.status === "Ongoing" || m.status === "Live").length, [allMatches]);
@@ -643,6 +656,14 @@ export default function PublicFixtures({ departmentCode, onNavigate }) {
             </select>
           </div>
         </div>
+
+        <label>
+          Stage{" "}
+          <select className="nec-fixture-select" value={roundFilter} onChange={(event) => setSelectedRound(event.target.value)}>
+            <option value="ALL">All stages</option>
+            {availableRounds.map(round => <option key={round} value={round}>{round}</option>)}
+          </select>
+        </label>
 
         {/* Sort Options */}
         <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>

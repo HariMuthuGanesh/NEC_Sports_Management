@@ -29,6 +29,7 @@ import {
     updateDepartmentController,
     deleteDepartmentController,
     getAnnouncements,
+    previewAnnouncementRecipients,
     getLeaderboard,
     getDepartmentLeaderboardMatches,
     getEvents,
@@ -106,17 +107,13 @@ import {
     approveOdController,
     rejectOdController,
     bulkApproveMatchOdController,
-    getOdRequestController,
-    getPublicApprovedOdController,
-    getPublicApprovedOdSportsController
+    getOdRequestController
 } from '../controllers/odController.js';
 import {
     uploadOdDocMiddleware,
     uploadOfficialOdDocController,
     listOfficialOdDocsController,
     deleteOfficialOdDocController,
-    getPublicOfficialOdDocsController,
-    getPublicOfficialOdFilterOptionsController,
     viewOfficialOdPdfController
 } from '../controllers/officialOdDocController.js';
 import {
@@ -155,7 +152,7 @@ import {
     addEventEntryController,
     removeEventEntryController
 } from '../controllers/eventRegistrationController.js';
-import { getEventApplications, getMyEventApplication, applyToEvent, reviewEventApplication, saveEventWorkflow } from '../controllers/eventApplicationsController.js';
+import { getEventApplications, getMyEventApplication, applyToEvent, saveEventWorkflow, getEventReviewSchedule, saveEventReviewSchedule, emailEventInvitation } from '../controllers/eventApplicationsController.js';
 import {
     listCoordinatorsController,
     createCoordinatorController,
@@ -305,6 +302,8 @@ router.get('/tournaments', getTournaments);
 router.get('/venues', getVenues);
 router.get('/departments', getDepartments);
 router.get('/announcements', getAnnouncements);
+router.get('/admin/announcements', protect, authorize('Admin'), getAnnouncements);
+router.post('/announcements/recipients/preview', protect, authorize('Admin'), previewAnnouncementRecipients);
 router.get('/matches', getMatches);
 router.get('/leaderboard', getLeaderboard);
 router.get('/leaderboard/:id/matches', getDepartmentLeaderboardMatches);
@@ -312,11 +311,6 @@ router.get('/departments/:id/matches', getDepartmentLeaderboardMatches);
 router.get('/events', getEvents);
 router.get('/stats/overview', getOverviewStats);
 
-router.get('/od/public', getPublicApprovedOdController);
-router.get('/od/public/sports', getPublicApprovedOdSportsController);
-router.get('/od/public/official-documents', getPublicOfficialOdDocsController);
-router.get('/od/public/official-documents/options', getPublicOfficialOdFilterOptionsController);
-router.get('/od/public/official-documents/:id/view', viewOfficialOdPdfController);
 // Student registry is staff-only. Players use /students/me for their own record.
 router.get('/students/me', protect, getMyStudentProfileController);
 router.get('/students', protect, authorize('Admin', 'Coordinator', 'Captain', 'Sports President'), searchStudentsController);
@@ -338,8 +332,8 @@ router.delete('/venues/:id', protect, authorize('Admin', 'Sports President'), de
 
 // Match score update: Admin and Score Updater only, winner resolved server-side
 // Accept both PUT (legacy) and PATCH (frontend uses PATCH)
-router.put('/matches/:id/score', protect, authorize('Admin', 'Score Updater'), validateScoreInput, updateScore);
-router.patch('/matches/:id/score', protect, authorize('Admin', 'Score Updater'), validateScoreInput, updateScore);
+router.put('/matches/:id/score', protect, authorize('Admin'), validateScoreInput, updateScore);
+router.patch('/matches/:id/score', protect, authorize('Admin'), validateScoreInput, updateScore);
 
 // Match CRUD - schedule, cancel, update status, generate bracket
 router.post('/matches/generate-bracket', protect, authorize('Admin', 'Sports President'), generateBracketFixtures);
@@ -421,7 +415,9 @@ router.get('/events/:id/entries', protect, authorize('Admin', 'Sports President'
 router.get('/events/:id/applications/me', protect, authorize('Player', 'Captain'), getMyEventApplication);
 router.post('/events/:id/applications', protect, authorize('Player', 'Captain'), applyToEvent);
 router.get('/events/:id/applications', protect, authorize('Admin', 'Sports President'), getEventApplications);
-router.patch('/events/:id/applications/:studentId', protect, authorize('Admin', 'Sports President'), reviewEventApplication);
+router.get('/events/:id/review-schedule', protect, authorize('Admin'), getEventReviewSchedule);
+router.put('/events/:id/review-schedule', protect, authorize('Admin'), saveEventReviewSchedule);
+router.post('/events/:id/invitations', protect, authorize('Admin'), emailEventInvitation);
 router.put('/events/:id/workflow', protect, authorize('Admin', 'Sports President'), saveEventWorkflow);
 router.post('/events/:id/entries', protect, authorize('Admin', 'Sports President', 'Coordinator'), addEventEntryController);
 router.delete('/event-entries/:entryId', protect, authorize('Admin', 'Sports President', 'Coordinator'), removeEventEntryController);
@@ -491,6 +487,7 @@ router.patch('/od/:requestId/reject', protect, authorize('Admin'), rejectOdContr
 // ── Official Signed OD Documents (Sport-wise & Dept-wise Principal Approved PDF Upload) ──
 router.post('/od/official-documents/upload', protect, authorize('Admin', 'Sports President'), uploadOdDocMiddleware, uploadOfficialOdDocController);
 router.get('/od/official-documents', protect, authorize('Admin', 'Sports President', 'Coordinator'), listOfficialOdDocsController);
+router.get('/od/official-documents/:id/view', protect, authorize('Admin'), viewOfficialOdPdfController);
 router.delete('/od/official-documents/:id', protect, authorize('Admin', 'Sports President'), deleteOfficialOdDocController);
 
 // ── Department Sport Captains & Squad Routes ─────────────────────────────
