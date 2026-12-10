@@ -1,498 +1,217 @@
-import React, { useMemo, useState, useCallback, useEffect } from "react";
+import { useCallback, useMemo, useState } from "react";
+import { Calendar, MapPin } from "lucide-react";
 import { matchesApi } from "../../services/api/apiServices";
 import Table from "../../components/common/Table";
 import Badge from "../../components/common/Badge";
 import Button from "../../components/common/Button";
 import { Card } from "../../components/common/Card";
-import PublicInfoCard from "../../components/common/PublicInfoCard";
 import SkeletonLoader from "../../components/common/SkeletonLoader";
-import TournamentBracket from "../../components/common/TournamentBracket";
-import {
-  Calendar, Clock, MapPin, ArrowUpDown, Filter, Trophy,
-  Radio, CheckCircle, Search, X, ChevronRight, Award
-} from "lucide-react";
 import { useAutoRefresh } from "../../hooks/useAutoRefresh";
 import "./PublicPortal.css";
+import "./PublicFixtures.css";
 
-// Helper for formatting ISO date/time into clean separated strings
-function formatDateTime(val) {
-  if (!val) return { dateStr: "TBD", timeStr: "" };
-  try {
-    const d = new Date(val);
-    if (isNaN(d.getTime())) return { dateStr: String(val), timeStr: "" };
-    const dateStr = d.toLocaleDateString("en-IN", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric"
-    });
-    const timeStr = d.toLocaleTimeString("en-IN", {
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: true
-    });
-    return { dateStr, timeStr };
-  } catch {
-    return { dateStr: String(val), timeStr: "" };
+const dateFormatter = new Intl.DateTimeFormat("en-IN", {
+  timeZone: "Asia/Kolkata", day: "2-digit", month: "short", year: "numeric"
+});
+const timeFormatter = new Intl.DateTimeFormat("en-IN", {
+  timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit"
+});
+const dayFormatter = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" });
+
+const sportOf = match => match.sport_name || match.sport || "";
+const isLive = match => ["Ongoing", "Live"].includes(match.status);
+const tournamentOf = match => match.tournament_name || match.tournamentName || "Tournament";
+const eventOf = match => match.event_name || match.eventName;
+const isSession = match => match.schedule_type === "Competition" || match.is_competition;
+const optionValues = values => [...new Set(values.filter(Boolean))].sort();
+
+function scheduledDate(match) {
+  const value = match.scheduled_time;
+  if (!value || /^d{4}-d{2}-d{2}$/.test(value)) return null;
+  const local = value.replace(" ", "T");
+  const instant = new Date(/(?:Z|[+-]d{2}:?d{2})$/i.test(local) ? local : local + "+05:30");
+  return Number.isNaN(instant.getTime()) ? null : instant;
+}
+
+function fixtureDay(match) {
+  const instant = scheduledDate(match);
+  return instant ? dayFormatter.format(instant) : (match.date || match.scheduled_time || "").slice(0, 10);
+}
+
+function roundOf(match) {
+  const round = match.round || (isSession(match) ? "Session" : "League");
+  if (/quarter/i.test(round)) return { label: "Quarterfinals", order: 30, knockout: true };
+  if (/semi/i.test(round)) return { label: "Semifinals", order: 40, knockout: true };
+  if (/third|3rd|bronze/i.test(round)) return { label: "Third-place playoff", order: 45, knockout: true };
+  if (/final/i.test(round)) return { label: "Finals", order: 50, knockout: true };
+  if (/league|group|round robin/i.test(round)) return { label: "Group stage", order: 0, knockout: false };
+  return { label: round, order: Number(match.bracket_round) || 10, knockout: Boolean(match.bracket_round) || /knockout|round of|qualifier|eliminator|playoff|preliminary/i.test(round) };
+}
+
+function Participants({ match }) {
+  if (isSession(match)) return <strong>{match.title || match.name || "Competition session"}</strong>;
+  return (
+    <div className="public-fixtures-participants">
+      <span>{match.team_a_name || match.teamA || match.placeholder_a || "To be decided"}</span>
+      <span className="public-fixtures-meta">vs</span>
+      <span>{match.team_b_name || match.teamB || match.placeholder_b || "To be decided"}</span>
+    </div>
+  );
+}
+
+function FixtureStatus({ match }) {
+  const live = isLive(match);
+  const completed = match.status === "Completed";
+  const showScore = (live || completed) && match.score_a != null && match.score_b != null;
+  return (
+    <div className="public-fixtures-stack">
+      <Badge variant={completed ? "success" : live ? "danger" : "default"}>{live ? "Live" : match.status || "Scheduled"}</Badge>
+      {showScore && <strong>{match.score_a} - {match.score_b}</strong>}
+      {completed && match.winner_name && <span className="public-fixtures-meta">{match.winner_name} won</span>}
+    </div>
+  );
+}
+
+const columns = [
+  {
+    key: "scheduled_time", label: "Date and time", render: (_, match) => {
+      const instant = scheduledDate(match);
+      return <div className="public-fixtures-stack">
+        <strong>{instant ? dateFormatter.format(instant) : match.date || "To be scheduled"}</strong>
+        {(instant || match.time) && <span className="public-fixtures-meta">{instant ? timeFormatter.format(instant) : match.time}</span>}
+      </div>;
+    }
+  },
+  {
+    key: "tournament_name", label: "Tournament and event", render: (_, match) =>
+      <div className="public-fixtures-stack"><strong>{tournamentOf(match)}</strong><span className="public-fixtures-meta">{eventOf(match)}</span></div>
+  },
+  {
+    key: "sport_name", label: "Sport and stage", render: (_, match) =>
+      <div className="public-fixtures-stack"><strong>{sportOf(match)}</strong><span className="public-fixtures-meta">
+        {roundOf(match).label}{roundOf(match).order === 0 && match.pool ? " / " + match.pool : ""}
+      </span></div>
+  },
+  { key: "matchup", label: "Participants", render: (_, match) => <Participants match={match} /> },
+  { key: "venue_name", label: "Venue", render: (_, match) => <span className="public-fixtures-venue"><MapPin size={14} />{match.venue_name || match.venue || "To be confirmed"}</span> },
+  { key: "status", label: "Status and score", render: (_, match) => <FixtureStatus match={match} /> }
+];
+
+function KnockoutBrackets({ matches }) {
+  const events = new Map();
+  for (const match of matches) {
+    const stage = roundOf(match);
+    if (!stage.knockout) continue;
+    const key = JSON.stringify([match.tournament_id || match.tournamentId || tournamentOf(match), match.event_id || match.eventId || eventOf(match), sportOf(match)]);
+    if (!events.has(key)) events.set(key, { match, stages: new Map() });
+    const { stages } = events.get(key);
+    if (!stages.has(stage.label)) stages.set(stage.label, { ...stage, fixtures: [] });
+    stages.get(stage.label).fixtures.push(match);
   }
+  if (!events.size) return <Card>No knockout fixtures match the selected filters.</Card>;
+  return [...events].map(([key, { match, stages }]) => (
+    <section className="public-fixtures-bracket" key={key}>
+      <h3>{eventOf(match) || sportOf(match)}</h3>
+      <p className="public-fixtures-meta">{tournamentOf(match)}</p>
+      <div className="public-fixtures-rounds">
+        {[...stages.values()].sort((a, b) => a.order - b.order).map(stage => (
+          <div className="public-fixtures-round" key={stage.label}>
+            <h4>{stage.label}</h4>
+            {stage.fixtures.map(fixture => (
+              <div className="public-fixtures-match" key={fixture.unified_id || fixture.id}>
+                <Participants match={fixture} />
+                <FixtureStatus match={fixture} />
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+    </section>
+  ));
 }
 
 export default function PublicFixtures({ departmentCode, onNavigate }) {
-  const [statusTab, setStatusTab] = useState("UPCOMING"); // 'UPCOMING', 'TODAY', 'LIVE', 'ALL'
-  const [userSelectedTab, setUserSelectedTab] = useState(false);
-  const [viewMode, setViewMode] = useState("table"); // 'table' | 'bracket'
-  const [academicYear, setAcademicYear] = useState("ALL");
-  const [selectedSport, setSelectedSport] = useState("ALL");
+  const [status, setStatus] = useState("all");
+  const [view, setView] = useState("schedule");
+  const [year, setYear] = useState("");
+  const [sport, setSport] = useState("");
+  const fetchMatches = useCallback(() => matchesApi.getMatches({ scope: "Intramural", includeCompetitions: true }), []);
+  const { data, loading, error, lastUpdated, refetch } = useAutoRefresh(fetchMatches, { interval: 15000 });
 
-  // Fetch matches with scope filter and unified competitions inclusion
-  const fetchMatches = useCallback(async () => {
-    const params = {
-      includeCompetitions: true,
-      scope: "Intramural"
-    };
-    const res = await matchesApi.getMatches(params);
-    return Array.isArray(res) ? res : [];
-  }, []);
-
-  const { data: rawMatches, loading, error, refetch } = useAutoRefresh(fetchMatches, {
-    interval: 15000,
-    deps: [departmentCode]
-  });
-
-  const allMatches = useMemo(() => rawMatches || [], [rawMatches]);
-  const todayStr = useMemo(() => new Date().toISOString().slice(0, 10), []);
-
-  // Distinct available sports
-  const availableSports = useMemo(() => {
-    const set = new Set();
-    allMatches.forEach(m => {
-      const sp = m.sport_name || m.sport;
-      if (sp) set.add(sp);
-    });
-    return Array.from(set).sort();
-  }, [allMatches]);
-
-  const academicYears = [...new Set(allMatches.map(match => match.academic_year).filter(Boolean))].sort().reverse();
-  const sportMatches = useMemo(() => allMatches.filter(match =>
-    (academicYear === "ALL" || match.academic_year === academicYear) &&
-    (selectedSport === "ALL" || (match.sport_name || match.sport || "").toLowerCase() === selectedSport.toLowerCase()) &&
+  const fixtures = useMemo(() => (Array.isArray(data) ? data : []).filter(match =>
+    ![match.scope, match.tournament_scope].some(scope => scope && scope !== "Intramural") &&
     (!departmentCode || departmentCode === "All" ||
       [match.deptA, match.deptB, match.dept_a_code, match.dept_b_code].includes(departmentCode))
-  ), [allMatches, academicYear, selectedSport, departmentCode]);
+  ), [data, departmentCode]);
 
-  useEffect(() => {
-    if (userSelectedTab || sportMatches.length === 0) return;
-    const hasUpcoming = sportMatches.some(match => match.status === "Scheduled");
-    const hasLive = sportMatches.some(match => match.status === "Ongoing" || match.status === "Live");
-    setStatusTab(hasUpcoming ? "UPCOMING" : hasLive ? "LIVE" : "ALL");
-  }, [sportMatches, userSelectedTab]);
-
-  const tabFilteredMatches = useMemo(() => {
-    const matches = sportMatches.filter(match => {
-      if (statusTab === "UPCOMING") return match.status === "Scheduled";
-      if (statusTab === "TODAY") return (match.scheduled_time || match.date || "").slice(0, 10) === todayStr;
-      if (statusTab === "LIVE") return match.status === "Ongoing" || match.status === "Live";
-      return true;
-    });
-    return matches.sort((a, b) =>
-      new Date(a.scheduled_time || a.date || 0) - new Date(b.scheduled_time || b.date || 0)
-    );
-  }, [sportMatches, statusTab, todayStr]);
-
-  const scheduledCount = useMemo(() => sportMatches.filter(m => m.status === "Scheduled").length, [sportMatches]);
-  const liveCount = useMemo(() => sportMatches.filter(m => m.status === "Ongoing" || m.status === "Live").length, [sportMatches]);
-  const todayCount = useMemo(() => sportMatches.filter(m => (m.scheduled_time || m.date || "").slice(0, 10) === todayStr).length, [sportMatches, todayStr]);
-
-  const columns = [
-    {
-      key: "date",
-      label: "Date & Time",
-      render: (val, row) => {
-        const { dateStr, timeStr } = formatDateTime(val || row.scheduled_time);
-        return (
-          <div className="nec-fixture-date-cell">
-            <span className="nec-fixture-date" style={{ fontWeight: 700, color: "var(--nec-text-main)" }}>{dateStr}</span>
-            {timeStr && (
-              <span className="nec-fixture-time" style={{ fontSize: "0.78rem", color: "var(--nec-text-muted)" }}>
-                <Clock size={12} /> {timeStr}
-              </span>
-            )}
-          </div>
-        );
-      }
-    },
-    {
-      key: "tournament",
-      label: "Tournament & Event Details",
-      render: (_, row) => {
-        const isInter = (row.scope || row.tournament_scope) === "Inter-Collegiate";
-        const eventTitle = row.event_name || row.eventName;
-        return (
-          <div style={{ display: "flex", flexDirection: "column", gap: "3px" }}>
-            <div style={{ fontWeight: 700, fontSize: "0.88rem", color: "var(--nec-text-main)" }}>
-              {row.tournament_name || row.tournamentName || "Tournament"}
-            </div>
-            {eventTitle ? (
-              <div style={{
-                fontWeight: 600,
-                fontSize: "0.82rem",
-                color: "var(--nec-blue-accent, #0274be)",
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "5px"
-              }}>
-                <Trophy size={13} style={{ flexShrink: 0 }} />
-                <span>{eventTitle}</span>
-                {row.competition_format && (
-                  <span style={{
-                    fontSize: "0.68rem",
-                    color: "var(--nec-text-muted)",
-                    background: "var(--nec-surface-raised)",
-                    padding: "1px 5px",
-                    borderRadius: "4px"
-                  }}>
-                    {row.competition_format}
-                  </span>
-                )}
-              </div>
-            ) : (
-              <span style={{ fontSize: "0.76rem", color: "var(--nec-text-muted)", fontStyle: "italic" }}>
-                General Tournament Fixture
-              </span>
-            )}
-            <div style={{ display: "flex", alignItems: "center", gap: "6px", marginTop: "2px" }}>
-              <Badge style={{
-                background: isInter ? "#1e3a8a" : "#4338ca",
-                color: "#fff",
-                fontSize: "0.68rem",
-                fontWeight: 700
-              }}>
-                {isInter ? "Inter College" : "Intra College"}
-              </Badge>
-              {row.competition_level && (
-                <span style={{ fontSize: "0.72rem", color: "var(--nec-text-muted)" }}>
-                  {row.competition_level}
-                </span>
-              )}
-            </div>
-          </div>
-        );
-      }
-    },
-    {
-      key: "sport",
-      label: "Sport & Round",
-      render: (_, row) => (
-        <div>
-          <span className="nec-fixture-sport-name" style={{ fontWeight: 700, color: "var(--nec-text-main)" }}>
-            {row.sport_name || row.sport}
-          </span>
-          <div style={{ fontSize: "0.75rem", color: "var(--nec-text-muted)" }}>
-            {row.round || "League"} {row.pool ? `• ${row.pool}` : ""}
-          </div>
-        </div>
-      )
-    },
-    {
-      key: "matchup",
-      label: "Match Contestants / Participants",
-      render: (_, row) => {
-        const isComp = row.schedule_type === "Competition" || row.is_competition;
-        if (isComp) {
-          return (
-            <div style={{ display: "flex", flexDirection: "column", gap: "3px" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                <span style={{
-                  background: "#fef3c7",
-                  color: "#92400e",
-                  padding: "2px 7px",
-                  borderRadius: "5px",
-                  fontSize: "0.72rem",
-                  fontWeight: 800
-                }}>
-                  HEAT / SESSION
-                </span>
-                <strong style={{ fontSize: "0.9rem", color: "var(--nec-text-main)" }}>
-                  {row.title || row.round || "Competitive Contest"}
-                </strong>
-              </div>
-              <span style={{ fontSize: "0.75rem", color: "var(--nec-text-muted)" }}>
-                {row.scoring ? `Evaluation: ${row.scoring} (${row.unit || ""})` : "Track / Field Event Session"}
-              </span>
-            </div>
-          );
-        }
-
-        return (
-          <div className="nec-fixture-matchup-cell" style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-            <div className="nec-fixture-team" style={{ textAlign: "left" }}>
-              <span className="nec-fixture-dept-tag" style={{
-                display: "inline-block",
-                background: "var(--nec-surface-raised)",
-                padding: "2px 6px",
-                borderRadius: "4px",
-                fontSize: "0.72rem",
-                fontWeight: 800
-              }}>
-                {row.dept_a_code || row.deptA || "TEAM"}
-              </span>
-              <div style={{ fontWeight: 700, fontSize: "0.92rem", color: "var(--nec-text-main)" }}>
-                {row.team_a_name || row.teamA}
-              </div>
-            </div>
-
-            <span className="nec-fixture-vs" style={{ color: "var(--nec-text-muted)", fontWeight: 800, fontSize: "0.75rem" }}>
-              VS
-            </span>
-
-            <div className="nec-fixture-team" style={{ textAlign: "left" }}>
-              <span className="nec-fixture-dept-tag" style={{
-                display: "inline-block",
-                background: "var(--nec-surface-raised)",
-                padding: "2px 6px",
-                borderRadius: "4px",
-                fontSize: "0.72rem",
-                fontWeight: 800
-              }}>
-                {row.dept_b_code || row.deptB || "TEAM"}
-              </span>
-              <div style={{ fontWeight: 700, fontSize: "0.92rem", color: "var(--nec-text-main)" }}>
-                {row.team_b_name || row.teamB}
-              </div>
-            </div>
-          </div>
-        );
-      }
-    },
-    {
-      key: "venue",
-      label: "Venue / Ground",
-      render: (val, row) => (
-        <span className="nec-fixture-venue" style={{ fontSize: "0.82rem", color: "var(--nec-text-muted)" }}>
-          <MapPin size={13} style={{ color: "#e11d48", marginRight: "4px" }} />
-          {val || row.venue_name || "Campus Ground"}
-        </span>
-      )
-    },
-    {
-      key: "status",
-      label: "Status / Result",
-      render: (val, row) => {
-        const isLive = val === "Ongoing" || val === "Live";
-        const isComp = val === "Completed";
-        const isScheduleComp = row.schedule_type === "Competition" || row.is_competition;
-
-        if (isLive) {
-          return (
-            <Badge style={{ background: "#ef4444", color: "#fff", fontWeight: 800, fontSize: "0.72rem" }}>
-              🔴 LIVE NOW
-            </Badge>
-          );
-        }
-        if (isComp) {
-          if (isScheduleComp) {
-            return (
-              <div>
-                <Badge variant="success" style={{ fontSize: "0.72rem", fontWeight: 700 }}>
-                  🏁 Completed
-                </Badge>
-                {row.winner_name && (
-                  <div style={{ fontSize: "0.72rem", color: "#16a34a", fontWeight: 700, marginTop: "2px" }}>
-                    🥇 {row.winner_name}
-                  </div>
-                )}
-              </div>
-            );
-          }
-          return (
-            <div>
-              <Badge variant="default" style={{ fontSize: "0.72rem", fontWeight: 700 }}>
-                {row.score_a ?? 0} - {row.score_b ?? 0}
-              </Badge>
-              {row.winner_name && (
-                <div style={{ fontSize: "0.72rem", color: "#16a34a", fontWeight: 700, marginTop: "2px" }}>
-                  🏆 {row.winner_name}
-                </div>
-              )}
-            </div>
-          );
-        }
-        return <Badge variant="primary" style={{ fontSize: "0.72rem" }}>Scheduled</Badge>;
-      }
-    }
+  const years = optionValues(fixtures.map(match => match.academic_year)).reverse();
+  const yearFixtures = fixtures.filter(match => !year || match.academic_year === year);
+  const sports = optionValues(yearFixtures.map(sportOf));
+  const filtered = yearFixtures.filter(match => !sport || sportOf(match) === sport);
+  const today = dayFormatter.format(new Date());
+  const statuses = [
+    ["all", "All fixtures", () => true],
+    ["upcoming", "Upcoming", match => match.status === "Scheduled"],
+    ["today", "Today", match => fixtureDay(match) === today],
+    ["live", "Live", isLive],
+    ["completed", "Completed", match => match.status === "Completed"]
   ];
-
+  const visible = filtered.filter(statuses.find(([key]) => key === status)[2])
+    .sort((a, b) => (scheduledDate(a)?.getTime() ?? Infinity) - (scheduledDate(b)?.getTime() ?? Infinity));
   return (
-    <div className="nec-portal-page nec-public-fixtures">
-      {/* Header */}
-      <div className="nec-page-header" style={{
-        display: "flex",
-        flexWrap: "wrap",
-        justifyContent: "space-between",
-        alignItems: "center",
-        gap: "16px",
-        paddingBottom: "16px"
-      }}>
-        <div>
-          <h2 className="nec-page-title" style={{ margin: "0 0 4px" }}>
-            {departmentCode ? `${departmentCode} Match Fixtures` : "Match Fixtures & Tournament Schedules"}
-          </h2>
-          <p className="nec-page-desc" style={{ margin: 0 }}>
-            Intra College match schedules, results, and tournament brackets.
-          </p>
+    <div className="nec-portal-page public-fixtures">
+      <header className="nec-page-header">
+        <h2 className="nec-page-title">{departmentCode && departmentCode !== "All" ? departmentCode + " Fixtures" : "Intra College Fixtures"}</h2>
+        <p className="nec-page-desc">Schedules, results, and knockout rounds for college competitions.</p>
+      </header>
+
+      <div className="public-fixtures-controls">
+        <div className="public-fixtures-filters">
+          <label>Academic year
+            <select className="nec-fixture-select" value={year} onChange={event => {
+              const next = event.target.value;
+              setYear(next);
+              if (sport && !fixtures.some(match => (!next || match.academic_year === next) && sportOf(match) === sport)) setSport("");
+            }}>
+              <option value="">All academic years</option>
+              {years.map(value => <option key={value}>{value}</option>)}
+            </select>
+          </label>
+          <label>Sport
+            <select className="nec-fixture-select" value={sport} onChange={event => setSport(event.target.value)}>
+              <option value="">All sports</option>
+              {sports.map(value => <option key={value}>{value}</option>)}
+            </select>
+          </label>
+          {(year || sport) && <Button variant="ghost" size="sm" onClick={() => { setYear(""); setSport(""); }}>Clear filters</Button>}
         </div>
-
-      </div>
-
-      {/* Schedule Tabs & View Mode Switcher */}
-      <div style={{
-        display: "flex",
-        flexWrap: "wrap",
-        gap: "12px",
-        alignItems: "center",
-        justifyContent: "space-between",
-        borderBottom: "2px solid var(--nec-border)",
-        paddingBottom: "12px"
-      }}>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
-          {[
-            { id: "UPCOMING", label: `Upcoming Scheduled (${scheduledCount})` },
-            { id: "TODAY", label: `Today's Matches (${todayCount})` },
-            { id: "LIVE", label: `Live In Progress (${liveCount})` },
-            { id: "ALL", label: `Complete Master Schedule (${sportMatches.length})` }
-          ].map(tab => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => {
-                setUserSelectedTab(true);
-                setStatusTab(tab.id);
-              }}
-              style={{
-                padding: "8px 16px",
-                borderRadius: "8px",
-                border: "none",
-                fontWeight: 700,
-                fontSize: "0.85rem",
-                cursor: "pointer",
-                background: statusTab === tab.id ? "var(--nec-surface-raised)" : "transparent",
-                color: statusTab === tab.id ? "var(--nec-blue-accent)" : "var(--nec-text-muted)",
-                boxShadow: statusTab === tab.id ? "inset 0 -2px 0 var(--nec-blue-accent)" : "none"
-              }}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-
-        {/* View Mode Switcher: Table vs Bracket */}
-        <div style={{ display: "inline-flex", background: "var(--nec-surface-raised)", padding: "3px", borderRadius: "8px", border: "1px solid var(--nec-border)", gap: "4px" }}>
-          <button
-            type="button"
-            onClick={() => setViewMode("table")}
-            style={{
-              padding: "5px 12px",
-              border: "none",
-              borderRadius: "6px",
-              fontWeight: 700,
-              fontSize: "0.8rem",
-              cursor: "pointer",
-              background: viewMode === "table" ? "var(--nec-blue-accent, #0274be)" : "transparent",
-              color: viewMode === "table" ? "#fff" : "var(--nec-text-muted)"
-            }}
-          >
-            📋 Table View
-          </button>
-          <button
-            type="button"
-            onClick={() => setViewMode("bracket")}
-            style={{
-              padding: "5px 12px",
-              border: "none",
-              borderRadius: "6px",
-              fontWeight: 700,
-              fontSize: "0.8rem",
-              cursor: "pointer",
-              background: viewMode === "bracket" ? "var(--nec-blue-accent, #0274be)" : "transparent",
-              color: viewMode === "bracket" ? "#fff" : "var(--nec-text-muted)"
-            }}
-          >
-            🏆 Bracket View
-          </button>
+        <div className="public-fixtures-toggle" role="group" aria-label="Fixture view">
+          {[["schedule", "Schedule"], ["bracket", "Knockout bracket"]].map(([key, label]) =>
+            <button key={key} type="button" aria-pressed={view === key} onClick={() => setView(key)}>{label}</button>)}
         </div>
       </div>
 
-      <div className="nec-fixture-filters">
-        <label>
-          Academic year
-          <select className="nec-fixture-select" value={academicYear} onChange={event => setAcademicYear(event.target.value)}>
-            <option value="ALL">All Academic Years</option>
-            {academicYears.map(year => <option key={year} value={year}>{year}</option>)}
-          </select>
-        </label>
-      <label>
-        Sport
-        <select className="nec-fixture-select" value={selectedSport} onChange={(event) => setSelectedSport(event.target.value)}>
-          <option value="ALL">All Sports</option>
-          {availableSports.map(sport => <option key={sport} value={sport}>{sport}</option>)}
-        </select>
-      </label>
+      <div className="public-fixtures-status-bar">
+        <div className="public-fixtures-toggle" role="group" aria-label="Fixture status">
+          {statuses.map(([key, label, matches]) => <button key={key} type="button" aria-pressed={status === key}
+            onClick={() => setStatus(key)}>{label} ({filtered.filter(matches).length})</button>)}
+        </div>
+        {lastUpdated && <small className="public-fixtures-meta">Updated {timeFormatter.format(lastUpdated)} IST</small>}
       </div>
 
-      {/* Table / Bracket / Empty State */}
-      {loading ? (
-        <SkeletonLoader rows={6} />
-      ) : viewMode === "bracket" ? (
-        <TournamentBracket
-          matches={tabFilteredMatches}
-          selectedSportProp={selectedSport !== "ALL" ? selectedSport : null}
-        />
-      ) : tabFilteredMatches.length === 0 ? (
-        <Card style={{ padding: "48px 24px", textAlign: "center" }}>
-          <Calendar size={48} style={{ color: "var(--nec-text-muted)", margin: "0 auto 16px" }} />
-          <h3 style={{ margin: "0 0 8px", color: "var(--nec-text-main)" }}>
-            {statusTab === "UPCOMING" ? "No Upcoming Matches Scheduled" : "No Matches Found for Current Filter"}
-          </h3>
-          <p style={{ margin: 0, color: "var(--nec-text-muted)", maxWidth: "560px", marginInline: "auto" }}>
-            {statusTab === "UPCOMING"
-              ? (liveCount > 0
-                  ? `All upcoming fixtures have already commenced or concluded. There is currently ${liveCount} match live in progress and ${sportMatches.length} overall fixtures available in the continuous master schedule.`
-                  : "All currently scheduled fixtures for this tournament have concluded. You can inspect all past results or browse active tournaments.")
-              : "No fixtures match your current filter criteria. Try clearing your filters."}
-          </p>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "10px", justifyContent: "center", marginTop: "20px" }}>
-            {liveCount > 0 && statusTab !== "LIVE" && (
-              <Button
-                variant="danger"
-                onClick={() => { setUserSelectedTab(true); setStatusTab("LIVE"); }}
-                style={{ background: "#ef4444", color: "#fff", fontWeight: 700 }}
-              >
-                🔴 View Live In Progress ({liveCount})
-              </Button>
-            )}
-            {statusTab !== "ALL" && (
-              <Button variant="secondary" onClick={() => { setUserSelectedTab(true); setStatusTab("ALL"); }}>
-                📋 View Complete Master Schedule ({allMatches.length})
-              </Button>
-            )}
-            {(selectedSport !== "ALL" || academicYear !== "ALL") && (
-              <Button variant="outline" onClick={() => { setSelectedSport("ALL"); setAcademicYear("ALL"); }}>
-                Clear Filters
-              </Button>
-            )}
-            {onNavigate && (
-              <Button variant="primary" onClick={() => onNavigate("public_tournaments")}>
-                Browse Tournaments
-              </Button>
-            )}
-          </div>
+      {error && <div className="public-fixtures-error" role="status">
+        <span>{data ? "Unable to refresh. Showing the last loaded fixtures." : "Unable to load fixtures."}</span>
+        <Button size="sm" variant="outline" onClick={refetch}>Retry</Button>
+      </div>}
+      {loading && !data ? <SkeletonLoader rows={6} /> : !data && error ? null : !visible.length ? (
+        <Card className="public-fixtures-empty">
+          <Calendar size={26} />
+          <h3>No fixtures found</h3>
+          <p>Try another academic year, sport, or match status.</p>
+          {onNavigate && <Button variant="outline" onClick={() => onNavigate("public_tournaments")}>Browse tournaments</Button>}
         </Card>
-      ) : (
-        <Table
-          columns={columns}
-          data={tabFilteredMatches}
-          loading={loading}
-          searchable={false}
-        />
+      ) : view === "bracket" ? <KnockoutBrackets matches={visible} /> : (
+        <Table columns={columns} data={visible} searchable={false} />
       )}
     </div>
   );

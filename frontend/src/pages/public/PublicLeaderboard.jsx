@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo, useCallback } from "react";
+import React, { useEffect, useState, useMemo, useRef } from "react";
 import { leaderboardApi, tournamentsApi } from "../../services/api/apiServices";
 import { Card } from "../../components/common/Card";
 import Table from "../../components/common/Table";
@@ -8,97 +8,112 @@ import Button from "../../components/common/Button";
 import SkeletonLoader from "../../components/common/SkeletonLoader";
 import { Modal } from "../../components/common/Modal";
 import {
-  Trophy, BarChart3, Table as TableIcon, Search, Flame,
-  Info, ExternalLink
+  Trophy, BarChart3, Table as TableIcon, Flame,
+  ExternalLink
 } from "lucide-react";
 import "./PublicPortal.css";
 
 export default function PublicLeaderboard() {
-  const [scope, setScope] = useState("Intramural"); // 'Intramural' | 'Inter-Collegiate'
-  const [board, setBoard] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
   const [viewMode, setViewMode] = useState("chart"); // 'chart' | 'table'
-  const [searchQuery, setSearchQuery] = useState("");
   const [selectedYear, setSelectedYear] = useState("ALL");
-  const [academicYears, setAcademicYears] = useState([]);
 
-  // Department Match Breakdown Modal state (for Intramural)
-  const [selectedDept, setSelectedDept] = useState(null);
+  const [tournaments, setTournaments] = useState([]);
+  const [snapshot, setSnapshot] = useState(null);
+  const [failure, setFailure] = useState(null);
+  const [retry, setRetry] = useState(0);
+
+  // Department match history
+  const [departmentSelection, setSelectedDept] = useState(null);
+  const historyRequest = useRef(0);
   const [deptMatchesLoading, setDeptMatchesLoading] = useState(false);
   const [deptMatchesData, setDeptMatchesData] = useState(null);
 
-  // Fetch academic years from tournaments
   useEffect(() => {
-    tournamentsApi.getTournaments()
-      .then(res => {
-        const list = Array.isArray(res) ? res : (res?.items || res?.data || []);
-        const set = new Set();
-        list.forEach(t => {
-          if (t.academic_year) set.add(t.academic_year);
-          if (t.academicYear) set.add(t.academicYear);
-        });
-        setAcademicYears(Array.from(set).sort().reverse());
+    let active = true;
+    tournamentsApi.getTournaments({ scope: "Intramural" })
+      .then(response => {
+        if (!active) return;
+        const rows = Array.isArray(response) ? response : response?.items || [];
+        setTournaments(rows.filter(tournament => {
+          const scope = tournament.scope || tournament.tournament_scope;
+          return (!scope || scope === "Intramural") &&
+            !["Draft", "Cancelled"].includes(tournament.status) &&
+            ![false, 0, "0"].includes(tournament.is_public);
+        }));
       })
       .catch(() => {});
+    return () => { active = false; };
   }, []);
 
-  const fetchLeaderboard = useCallback(() => {
-    setLoading(true);
-    setError(null);
-    const params = {
-      scope,
-      academicYear: selectedYear === "ALL" ? "" : selectedYear
-    };
-
-    leaderboardApi.getLeaderboard(params)
-      .then(data => {
-        const list = Array.isArray(data) ? data : data?.data || [];
-        setBoard(list);
-        setLoading(false);
-      })
-      .catch(err => {
-        console.error("[PublicLeaderboard] fetch error:", err);
-        setError(err.message || "Unable to load leaderboard data.");
-        setLoading(false);
-      });
-  }, [scope, selectedYear]);
-
   useEffect(() => {
-    fetchLeaderboard();
-  }, [fetchLeaderboard]);
+    let active = true;
+    let busy = false;
+
+    async function refresh() {
+      if (busy) return;
+      busy = true;
+      try {
+        const rows = await leaderboardApi.getLeaderboard({ scope: "Intramural", academicYear: selectedYear });
+        if (!active) return;
+        setSnapshot({ year: selectedYear, rows: Array.isArray(rows) ? rows : [] });
+        setFailure(null);
+      } catch (error) {
+        if (active) setFailure({ year: selectedYear, message: error.message || "Unable to load standings." });
+      } finally {
+        busy = false;
+      }
+    }
+
+    function refreshWhenVisible() {
+      if (!document.hidden) refresh();
+    }
+
+    refresh();
+    const timer = window.setInterval(refreshWhenVisible, 15000);
+    window.addEventListener("focus", refreshWhenVisible);
+    document.addEventListener("visibilitychange", refreshWhenVisible);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refreshWhenVisible);
+      document.removeEventListener("visibilitychange", refreshWhenVisible);
+    };
+  }, [selectedYear, retry]);
+
+  const academicYears = [...new Set(tournaments.map(row => row.academic_year || row.academicYear).filter(Boolean))].sort().reverse();
+  const current = snapshot?.year === selectedYear ? snapshot : null;
+  const error = failure?.year === selectedYear ? failure.message : null;
+  const board = current?.rows || [];
+  const loading = !current && !error;
+  const selectedDept = departmentSelection && (board.find(row => row.id === departmentSelection.id) || departmentSelection);
+  const eligibleTournamentIds = new Set(tournaments
+    .filter(row => selectedYear === "ALL" || (row.academic_year || row.academicYear) === selectedYear)
+    .map(row => String(row.tournament_id || row.id)));
+  const departmentMatches = (deptMatchesData?.matches || []).filter(match =>
+    match.status === "Completed" && eligibleTournamentIds.has(String(match.tournament_id))
+  );
 
   const handleSelectDepartment = async (dept) => {
-    if (scope === "Inter-Collegiate") return; // Department breakdown only for Intramural
+    const request = ++historyRequest.current;
     setSelectedDept(dept);
     setDeptMatchesLoading(true);
     setDeptMatchesData(null);
     try {
       const res = await leaderboardApi.getDepartmentMatches(dept.id || dept.department_id || dept.code);
-      setDeptMatchesData(res);
+      if (request === historyRequest.current) setDeptMatchesData(res);
     } catch (err) {
       console.error("Failed to load department match records:", err);
-      setDeptMatchesData({ department: dept, matches: [] });
+      if (request === historyRequest.current) setDeptMatchesData({ department: dept, matches: [] });
     } finally {
-      setDeptMatchesLoading(false);
+      if (request === historyRequest.current) setDeptMatchesLoading(false);
     }
   };
 
   const closeDeptModal = () => {
+    historyRequest.current++;
     setSelectedDept(null);
     setDeptMatchesData(null);
   };
-
-  // Filter departments or institutions by search
-  const filteredBoard = useMemo(() => {
-    if (!searchQuery.trim()) return board;
-    const q = searchQuery.toLowerCase().trim();
-    return board.filter(item => {
-      const name = (item.department || item.institution || item.name || "").toLowerCase();
-      const code = (item.code || "").toLowerCase();
-      return name.includes(q) || code.includes(q);
-    });
-  }, [board, searchQuery]);
 
   // Maximum points for proportional bar chart calculation
   const maxPoints = useMemo(() => {
@@ -123,12 +138,12 @@ export default function PublicLeaderboard() {
       )
     },
     {
-      key: scope === "Inter-Collegiate" ? "institution" : "department",
-      label: scope === "Inter-Collegiate" ? "College / Institution" : "Department",
+      key: "department",
+      label: "Department",
       render: (val, r) => (
         <div>
           <div style={{ fontWeight: 700, fontSize: "0.95rem", color: "var(--nec-text-main)" }}>
-            {r?.institution || r?.department || r?.name || val}
+            {r?.department || r?.name || val}
           </div>
           {r?.code && (
             <span className="nec-fixture-dept-tag" style={{ marginTop: 2, display: "inline-block" }}>
@@ -186,7 +201,7 @@ export default function PublicLeaderboard() {
           }}>
             {val ?? r?.points ?? 0} PTS
           </span>
-          {scope === "Intramural" && (
+          {(
             <button
               type="button"
               onClick={() => handleSelectDepartment(r)}
@@ -223,9 +238,7 @@ export default function PublicLeaderboard() {
             Athletic Standings & Championship Rankings
           </h2>
           <p className="nec-page-desc" style={{ margin: 0 }}>
-            {scope === "Intramural"
-              ? "Department rankings include finalized Sports Meet placement points and points from completed matches in other Intra College events."
-              : "Institution rankings are based on completed Inter College matches."}
+            Department standings from completed matches and finalized Sports Meet results.
           </p>
         </div>
 
@@ -234,8 +247,9 @@ export default function PublicLeaderboard() {
           <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
             <span style={{ fontSize: "0.85rem", fontWeight: 700, color: "var(--nec-text-muted)" }}>Academic Year:</span>
             <select
+              aria-label="Academic Year"
               value={selectedYear}
-              onChange={(e) => setSelectedYear(e.target.value)}
+              onChange={(event) => { closeDeptModal(); setSelectedYear(event.target.value); }}
               style={{
                 padding: "6px 12px",
                 borderRadius: "8px",
@@ -255,82 +269,27 @@ export default function PublicLeaderboard() {
         )}
       </div>
 
-      {/* Scope Switcher Bar */}
-      <div style={{
-        display: "flex",
-        flexWrap: "wrap",
-        gap: "12px",
-        justifyContent: "space-between",
-        alignItems: "center",
-        background: "var(--nec-surface)",
-        padding: "12px 16px",
-        borderRadius: "12px",
-        border: "1px solid var(--nec-border)"
-      }}>
-        {/* Scope Tabs */}
-        <div style={{ display: "flex", gap: "8px" }}>
-          <button
-            type="button"
-            onClick={() => setScope("Intramural")}
-            style={{
-              padding: "8px 18px",
-              borderRadius: "8px",
-              border: "none",
-              fontWeight: 800,
-              fontSize: "0.88rem",
-              cursor: "pointer",
-              transition: "all 0.15s ease",
-              background: scope === "Intramural" ? "#0274be" : "transparent",
-              color: scope === "Intramural" ? "#fff" : "var(--nec-text-muted)"
-            }}
-          >
-            🏛️ Intra College Department Championship
-          </button>
-          <button
-            type="button"
-            onClick={() => setScope("Inter-Collegiate")}
-            style={{
-              padding: "8px 18px",
-              borderRadius: "8px",
-              border: "none",
-              fontWeight: 800,
-              fontSize: "0.88rem",
-              cursor: "pointer",
-              transition: "all 0.15s ease",
-              background: scope === "Inter-Collegiate" ? "#1e3a8a" : "transparent",
-              color: scope === "Inter-Collegiate" ? "#fff" : "var(--nec-text-muted)"
-            }}
-          >
-            🌐 Inter College Institution Standings
-          </button>
-        </div>
-
-        {/* Scoring Policy Legend */}
-        <div style={{ display: "flex", alignItems: "center", gap: "10px", fontSize: "0.78rem", color: "var(--nec-text-muted)" }}>
-          <Info size={14} style={{ color: "var(--nec-gold)" }} />
-          <span>Scoring Rules: 🥇 Gold = 15 pts • 🥈 Silver = 10 pts • 🥉 Bronze = 5 pts • Win = 5 pts</span>
-        </div>
-      </div>
+      {current && error && (
+        <p role="status">Showing the last available standings. Automatic refresh will retry.</p>
+      )}
 
       {/* Loading or Error State */}
       {loading ? (
         <SkeletonLoader rows={6} />
-      ) : error ? (
+      ) : error && !current ? (
         <PublicInfoCard
           icon={Trophy}
           title="Unable to Load Leaderboard"
           message={error}
           actionText="Retry"
-          onAction={fetchLeaderboard}
+          onAction={() => { setFailure(null); setRetry(value => value + 1); }}
         />
       ) : board.length === 0 ? (
         <Card style={{ padding: "48px 24px", textAlign: "center" }}>
           <Trophy size={48} style={{ color: "var(--nec-gold)", margin: "0 auto 16px" }} />
           <h3 style={{ margin: "0 0 8px", color: "var(--nec-text-main)" }}>No Standings Recorded Yet</h3>
           <p style={{ margin: 0, color: "var(--nec-text-muted)", maxWidth: "460px", marginInline: "auto" }}>
-            {scope === "Inter-Collegiate"
-              ? "No Inter College match results have been recorded for this academic year yet."
-              : "Intra College departmental standings will appear here once competitions and matches conclude."}
+            Department standings will appear here when results are recorded.
           </p>
         </Card>
       ) : (
@@ -349,7 +308,7 @@ export default function PublicLeaderboard() {
                   CURRENT CHAMPIONSHIP LEADERS
                 </span>
                 <h3 style={{ margin: "4px 0 0", fontSize: "1.4rem", fontWeight: 800, color: "#fff" }}>
-                  {scope === "Inter-Collegiate" ? "Top Performing Institutions" : "Department Championship Podium"}
+                  Department Championship Podium
                 </h3>
               </div>
 
@@ -371,7 +330,7 @@ export default function PublicLeaderboard() {
                       padding: "16px",
                       textAlign: "center",
                       border: "1px solid rgba(255,255,255,0.18)",
-                      cursor: scope === "Intramural" ? "pointer" : "default"
+                      cursor: "pointer"
                     }}
                     onClick={() => handleSelectDepartment(topThree[1])}
                   >
@@ -380,7 +339,7 @@ export default function PublicLeaderboard() {
                       2ND PLACE
                     </Badge>
                     <div style={{ fontWeight: 800, fontSize: "1rem", color: "#fff", marginTop: "8px" }}>
-                      {topThree[1].institution || topThree[1].department || topThree[1].name}
+                      {topThree[1].department || topThree[1].name}
                     </div>
                     {topThree[1].code && (
                       <div style={{ fontSize: "0.75rem", color: "rgba(255,255,255,0.7)" }}>{topThree[1].code}</div>
@@ -406,7 +365,7 @@ export default function PublicLeaderboard() {
                       border: "2px solid #f5c451",
                       boxShadow: "0 8px 24px rgba(245, 196, 81, 0.25)",
                       transform: "translateY(-10px)",
-                      cursor: scope === "Intramural" ? "pointer" : "default"
+                      cursor: "pointer"
                     }}
                     onClick={() => handleSelectDepartment(topThree[0])}
                   >
@@ -415,7 +374,7 @@ export default function PublicLeaderboard() {
                       CHAMPION • 1ST
                     </Badge>
                     <div style={{ fontWeight: 900, fontSize: "1.15rem", color: "#fff", marginTop: "10px" }}>
-                      {topThree[0].institution || topThree[0].department || topThree[0].name}
+                      {topThree[0].department || topThree[0].name}
                     </div>
                     {topThree[0].code && (
                       <div style={{ fontSize: "0.78rem", color: "#f5c451" }}>{topThree[0].code}</div>
@@ -439,7 +398,7 @@ export default function PublicLeaderboard() {
                       padding: "16px",
                       textAlign: "center",
                       border: "1px solid rgba(255,255,255,0.18)",
-                      cursor: scope === "Intramural" ? "pointer" : "default"
+                      cursor: "pointer"
                     }}
                     onClick={() => handleSelectDepartment(topThree[2])}
                   >
@@ -448,7 +407,7 @@ export default function PublicLeaderboard() {
                       3RD PLACE
                     </Badge>
                     <div style={{ fontWeight: 800, fontSize: "1rem", color: "#fff", marginTop: "8px" }}>
-                      {topThree[2].institution || topThree[2].department || topThree[2].name}
+                      {topThree[2].department || topThree[2].name}
                     </div>
                     {topThree[2].code && (
                       <div style={{ fontSize: "0.75rem", color: "rgba(255,255,255,0.7)" }}>{topThree[2].code}</div>
@@ -473,26 +432,6 @@ export default function PublicLeaderboard() {
             justifyContent: "space-between",
             alignItems: "center"
           }}>
-            {/* Search Box */}
-            <div style={{ position: "relative", minWidth: "260px", flex: "1 1 280px" }}>
-              <Search size={16} style={{ position: "absolute", left: "12px", top: "50%", transform: "translateY(-50%)", color: "var(--nec-text-muted)" }} />
-              <input
-                type="text"
-                placeholder={scope === "Inter-Collegiate" ? "Search institutions..." : "Search departments by name or code..."}
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                style={{
-                  width: "100%",
-                  padding: "8px 12px 8px 36px",
-                  borderRadius: "8px",
-                  border: "1px solid var(--nec-border)",
-                  background: "var(--nec-surface)",
-                  color: "var(--nec-text-main)",
-                  fontSize: "0.88rem"
-                }}
-              />
-            </div>
-
             {/* View Mode Switcher */}
             <div style={{ display: "flex", gap: "8px" }}>
               <Button
@@ -519,31 +458,26 @@ export default function PublicLeaderboard() {
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                   <Flame size={18} color="#f59e0b" />
                   <span style={{ fontWeight: 800, fontSize: "0.92rem", color: "var(--nec-text-main)" }}>
-                    {scope === "Inter-Collegiate" ? "Institution Points Standing & Progress" : "Department Points Standing & Progress"}
+                    Department Standings
                   </span>
                 </div>
                 <span style={{ fontSize: "0.8rem", color: "var(--nec-text-muted)" }}>
-                  Showing {filteredBoard.length} contenders
+                  Showing {board.length} contenders
                 </span>
               </div>
 
-              {filteredBoard.length === 0 ? (
-                <div style={{ textAlign: "center", padding: "32px 16px", color: "var(--nec-text-muted)" }}>
-                  No match found for your search query.
-                </div>
-              ) : (
-                filteredBoard.map((item, idx) => {
+              {board.map((item, idx) => {
                   const pts = Number(item.total_points || 0);
-                  const pct = Math.max(6, Math.round((pts / maxPoints) * 100));
+                  const pct = Math.round((pts / maxPoints) * 100);
                   const rankNumber = item.rank || (idx + 1);
-                  const itemName = item.institution || item.department || item.name;
+                  const itemName = item.department || item.name;
 
                   return (
                     <div
                       key={item.id || item.code || idx}
                       className="nec-barchart-item"
                       onClick={() => handleSelectDepartment(item)}
-                      style={{ cursor: scope === "Intramural" ? "pointer" : "default" }}
+                      style={{ cursor: "pointer" }}
                     >
                       <div className="nec-barchart-item-header">
                         <div className="nec-barchart-dept-info">
@@ -590,15 +524,14 @@ export default function PublicLeaderboard() {
                       </div>
                     </div>
                   );
-                })
-              )}
+                })}
             </div>
           ) : (
             <Table
               columns={columns}
-              data={filteredBoard}
+              data={board}
               loading={loading}
-              searchPlaceholder={scope === "Inter-Collegiate" ? "Search institutions..." : "Search departments..."}
+              searchable={false}
             />
           )}
         </>
@@ -638,13 +571,13 @@ export default function PublicLeaderboard() {
 
             {deptMatchesLoading ? (
               <SkeletonLoader rows={4} />
-            ) : !deptMatchesData?.matches?.length ? (
+            ) : !departmentMatches.length ? (
               <div style={{ textAlign: "center", padding: "30px", color: "var(--nec-text-muted)" }}>
                 No completed matches found for this department.
               </div>
             ) : (
               <div style={{ display: "flex", flexDirection: "column", gap: "10px", maxHeight: "400px", overflowY: "auto" }}>
-                {deptMatchesData.matches.map(m => (
+                {departmentMatches.map(m => (
                   <div
                     key={m.match_id || m.id}
                     style={{
