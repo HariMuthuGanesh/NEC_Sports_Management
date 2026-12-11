@@ -15,7 +15,6 @@ import {
   Trophy,
   ChevronLeft,
   ChevronRight,
-  RefreshCw,
   Eye,
   Trash2,
   Calendar,
@@ -51,13 +50,7 @@ export default function StudentManager() {
   // Pagination
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(20);
-
-  // Quick Registration Modal
-  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
-  const [submittingStudent, setSubmittingStudent] = useState(false);
-  const [regError, setRegError] = useState(null);
-  const [regSuccess, setRegSuccess] = useState(null);
-  const [newRegNo, setNewRegNo] = useState("");
+  const totalPages = Math.max(1, Math.ceil(totalRecords / limit));
 
   // Detailed Sports Profile Modal
   const [profileModalOpen, setProfileModalOpen] = useState(false);
@@ -214,132 +207,11 @@ export default function StudentManager() {
   };
 
   // Quick Register Athlete
-  const handleRegisterStudent = async (e) => {
-    e.preventDefault();
-    if (!newRegNo.trim()) {
-      setRegError("Register Number is required.");
-      return;
-    }
-
-    setSubmittingStudent(true);
-    setRegError(null);
-    try {
-      await playersApi.createStudent({ registerNumber: newRegNo.trim() });
-      setRegSuccess("Student athlete registered successfully.");
-      setTimeout(() => {
-        setIsAddModalOpen(false);
-        setRegSuccess(null);
-        setNewRegNo("");
-        fetchDirectory();
-      }, 700);
-    } catch (err) {
-      setRegError(err.message || "Failed to register student athlete.");
-    } finally {
-      setSubmittingStudent(false);
-    }
-  };
-
-  // Stats summary counts
-  const stats = useMemo(() => {
-    const withInterests = students.filter((s) => s.sports_interests_list).length;
-    const withEvents = students.filter((s) => Number(s.participations_count) > 0).length;
-    const leaders = students.filter((s) => s.active_appointment_title).length;
-    return {
-      total: totalRecords,
-      withInterests,
-      withEvents,
-      leaders
-    };
-  }, [students, totalRecords]);
-
-  // Total pages
-  const totalPages = Math.max(1, Math.ceil(totalRecords / limit));
-
   return (
     <div className="nec-directory-container">
       {/* ── Page Header ────────────────────────────────────────── */}
-      <div className="nec-directory-header">
-        <div className="nec-directory-header-titles">
-          <h1 className="nec-directory-title">
-            <Users size={28} color="#0056b3" />
-            Student Sports Directory
-          </h1>
-          <p className="nec-directory-desc">
-            Centralized student information and athletic directory across all departments — verified sports interests, event participation history, and leadership appointments.
-            <span className="nec-directory-chip ims-ready">
-              <Database size={11} />
-              Local Records (IMS Ready)
-            </span>
-          </p>
-        </div>
-        <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
-          <Button
-            variant="outline"
-            icon={RefreshCw}
-            onClick={() => fetchDirectory()}
-            title="Refresh Directory"
-          >
-            Refresh
-          </Button>
-          <Button
-            variant="primary"
-            icon={Plus}
-            onClick={() => {
-              setRegError(null);
-              setRegSuccess(null);
-              setNewRegNo("");
-              setIsAddModalOpen(true);
-            }}
-          >
-            Register Student Athlete
-          </Button>
-        </div>
-      </div>
+      <h1 className="nec-directory-title">Student Sports Directory</h1>
 
-      {/* ── Overview Metrics Cards ─────────────────────────────── */}
-      <div className="nec-directory-stats">
-        <div className="nec-directory-stat-card">
-          <div className="nec-directory-stat-icon blue">
-            <Users size={22} />
-          </div>
-          <div>
-            <div className="nec-directory-stat-val">{stats.total}</div>
-            <div className="nec-directory-stat-lbl">Registered Student Athletes</div>
-          </div>
-        </div>
-
-        <div className="nec-directory-stat-card">
-          <div className="nec-directory-stat-icon green">
-            <Tag size={22} />
-          </div>
-          <div>
-            <div className="nec-directory-stat-val">{stats.withInterests}</div>
-            <div className="nec-directory-stat-lbl">Expressed Sports Interests</div>
-          </div>
-        </div>
-
-        <div className="nec-directory-stat-card">
-          <div className="nec-directory-stat-icon amber">
-            <Trophy size={22} />
-          </div>
-          <div>
-            <div className="nec-directory-stat-val">{stats.withEvents}</div>
-            <div className="nec-directory-stat-lbl">Active Event Participants</div>
-          </div>
-        </div>
-
-        <div className="nec-directory-stat-card">
-          <div className="nec-directory-stat-icon purple">
-            <Award size={22} />
-          </div>
-          <div>
-            <div className="nec-directory-stat-val">{stats.leaders}</div>
-            <div className="nec-directory-stat-lbl">Active Leadership Appointments</div>
-          </div>
-        </div>
-      </div>
-
-      {/* ── Toolbar & Multi-Filter Card ─────────────────────────── */}
       <div className="nec-directory-toolbar" role="search" aria-label="Find student athletes">
         <div className="nec-directory-search-row">
           <div className="nec-directory-search-box">
@@ -536,8 +408,8 @@ export default function StudentManager() {
             <EmptyState
               title="No Student Records Found"
               description="No students matched your search or selected filter criteria. Try clearing filters or registering a new athlete."
-              actionLabel={hasActiveFilters ? "Reset Filters" : "Register Student Athlete"}
-              onAction={hasActiveFilters ? handleResetFilters : () => setIsAddModalOpen(true)}
+              actionLabel={hasActiveFilters ? "Reset Filters" : undefined}
+              onAction={hasActiveFilters ? handleResetFilters : undefined}
             />
           </div>
         ) : (
@@ -1353,64 +1225,6 @@ export default function StudentManager() {
         )}
       </Modal>
 
-      {/* ── Add / Register Athlete Modal ──────────────────────── */}
-      <Modal
-        isOpen={isAddModalOpen}
-        onClose={() => setIsAddModalOpen(false)}
-        title="Register Student Athlete"
-      >
-        <form onSubmit={handleRegisterStudent} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-          {regError && (
-            <div style={{ background: "#fef2f2", color: "#ef4444", padding: "10px 14px", borderRadius: "6px", fontSize: "0.85rem", display: "flex", alignItems: "center", gap: "8px" }}>
-              <AlertCircle size={16} />
-              <span>{regError}</span>
-            </div>
-          )}
-          {regSuccess && (
-            <div style={{ background: "#ecfdf5", color: "#10b981", padding: "10px 14px", borderRadius: "6px", fontSize: "0.85rem", display: "flex", alignItems: "center", gap: "8px" }}>
-              <CheckCircle2 size={16} />
-              <span>{regSuccess}</span>
-            </div>
-          )}
-
-          <div className="nec-form-group">
-            <label htmlFor="college-student-register" style={{ fontWeight: 600, fontSize: "0.85rem", color: "#1e293b" }}>
-              College Register Number / Roll No. <span style={{ color: "#ef4444" }}>*</span>
-            </label>
-            <input
-              id="college-student-register"
-              className="nec-form-control"
-              required
-              value={newRegNo}
-              onChange={(e) => {
-                setNewRegNo(e.target.value);
-                if (regError) setRegError(null);
-              }}
-              placeholder="e.g. 2112001 or 2215045"
-              style={{
-                width: "100%",
-                height: "40px",
-                padding: "0 12px",
-                borderRadius: "8px",
-                border: "1px solid #cbd5e1",
-                fontFamily: "monospace"
-              }}
-            />
-            <span style={{ fontSize: "0.75rem", color: "#64748b", marginTop: "4px", display: "block" }}>
-              Registers athlete in local database. Demographics and department mapping will be inferred or resolved via local records.
-            </span>
-          </div>
-
-          <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px", marginTop: "14px" }}>
-            <Button variant="outline" type="button" onClick={() => setIsAddModalOpen(false)}>
-              Cancel
-            </Button>
-            <Button variant="primary" type="submit" disabled={submittingStudent}>
-              {submittingStudent ? "Registering..." : "Register Athlete"}
-            </Button>
-          </div>
-        </form>
-      </Modal>
     </div>
   );
 }

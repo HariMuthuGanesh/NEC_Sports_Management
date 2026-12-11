@@ -5,7 +5,7 @@ import pool from '../../config/db.js';
  * Accepts team_a_id/team_b_id (numeric) OR team_a_name/team_b_name (string lookups).
  * sport_id can be numeric or a sport name string.
  */
-export const createMatch = async (data) => {
+export const createMatch = async (data, connection = pool) => {
     const {
         tournament_id,
         sport_id,
@@ -30,13 +30,14 @@ export const createMatch = async (data) => {
         match_number = null,
         placeholder_a = null,
         placeholder_b = null,
-        bracket_round = null
+        bracket_round = null,
+        score_a = 0, score_b = 0, winner_team_id = null
     } = data;
 
     // Resolve sport_id if only a name was provided
     let resolvedSportId = sport_id;
     if (!resolvedSportId && sport_name) {
-        const [[sport]] = await pool.execute('SELECT sport_id FROM sports WHERE name = ? LIMIT 1', [sport_name]);
+        const [[sport]] = await connection.execute('SELECT sport_id FROM sports WHERE name = ? LIMIT 1', [sport_name]);
         if (!sport) throw new Error(`Sport not found: ${sport_name}`);
         resolvedSportId = sport.sport_id;
     }
@@ -44,7 +45,7 @@ export const createMatch = async (data) => {
     // Resolve team_a_id if only a name was provided
     let resolvedTeamAId = team_a_id;
     if (!resolvedTeamAId && team_a_name) {
-        const [[teamA]] = await pool.execute('SELECT team_id FROM teams WHERE name = ? LIMIT 1', [team_a_name]);
+        const [[teamA]] = await connection.execute('SELECT team_id FROM teams WHERE name = ? LIMIT 1', [team_a_name]);
         if (!teamA) throw new Error(`Team not found: ${team_a_name}`);
         resolvedTeamAId = teamA.team_id;
     }
@@ -52,7 +53,7 @@ export const createMatch = async (data) => {
     // Resolve team_b_id if only a name was provided
     let resolvedTeamBId = team_b_id;
     if (!resolvedTeamBId && team_b_name) {
-        const [[teamB]] = await pool.execute('SELECT team_id FROM teams WHERE name = ? LIMIT 1', [team_b_name]);
+        const [[teamB]] = await connection.execute('SELECT team_id FROM teams WHERE name = ? LIMIT 1', [team_b_name]);
         if (!teamB) throw new Error(`Team not found: ${team_b_name}`);
         resolvedTeamBId = teamB.team_id;
     }
@@ -60,7 +61,7 @@ export const createMatch = async (data) => {
     // Resolve venue_id if only a name was provided
     let resolvedVenueId = venue_id || null;
     if (!resolvedVenueId && venue_name) {
-        const [[venue]] = await pool.execute('SELECT venue_id FROM venues WHERE name = ? LIMIT 1', [venue_name]);
+        const [[venue]] = await connection.execute('SELECT venue_id FROM venues WHERE name = ? LIMIT 1', [venue_name]);
         if (venue) resolvedVenueId = venue.venue_id;
     }
 
@@ -68,7 +69,7 @@ export const createMatch = async (data) => {
     let resolvedEventId = data.event_id || data.eventId || null;
     let resolvedTournamentId = tournament_id;
     if (resolvedEventId) {
-        const [[ev]] = await pool.execute('SELECT tournament_id, sport_id FROM events WHERE event_id = ? LIMIT 1', [resolvedEventId]);
+        const [[ev]] = await connection.execute('SELECT tournament_id, sport_id FROM events WHERE event_id = ? LIMIT 1', [resolvedEventId]);
         if (ev) {
             if (!resolvedTournamentId) resolvedTournamentId = ev.tournament_id;
             if (!resolvedSportId) resolvedSportId = ev.sport_id;
@@ -77,9 +78,9 @@ export const createMatch = async (data) => {
 
     // Enforce Intra/Inter scope separation: prevent department-vs-department teams in Inter-Collegiate tournaments unless rules explicitly allow it
     if (resolvedTournamentId && resolvedTeamAId && resolvedTeamBId) {
-        const [[tour]] = await pool.execute('SELECT scope, rules FROM tournaments WHERE tournament_id = ? LIMIT 1', [resolvedTournamentId]);
+        const [[tour]] = await connection.execute('SELECT scope, rules FROM tournaments WHERE tournament_id = ? LIMIT 1', [resolvedTournamentId]);
         if (tour && tour.scope === 'Inter-Collegiate') {
-            const [teamRows] = await pool.execute(
+            const [teamRows] = await connection.execute(
                 'SELECT team_id, team_type, institution_name, department_id FROM teams WHERE team_id IN (?, ?)',
                 [resolvedTeamAId, resolvedTeamBId]
             );
@@ -103,15 +104,15 @@ export const createMatch = async (data) => {
         INSERT INTO matches (
             event_id, tournament_id, sport_id, team_a_id, team_b_id, venue_id, 
             scheduled_time, duration_minutes, scheduled_end_time, round, pool, status, manual_status_override,
-            next_match_id, next_match_slot, loser_next_match_id, loser_next_match_slot, match_number, placeholder_a, placeholder_b, bracket_round
+            next_match_id, next_match_slot, loser_next_match_id, loser_next_match_slot, match_number, placeholder_a, placeholder_b, bracket_round, score_a, score_b, winner_team_id
         )
         VALUES (
             ?, ?, ?, ?, ?, ?, 
             ?, ?, COALESCE(?, DATE_ADD(?, INTERVAL ? MINUTE)), ?, ?, ?, ?,
-            ?, ?, ?, ?, ?, ?, ?, ?
+            ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
         )
     `;
-    const [result] = await pool.execute(sql, [
+    const [result] = await connection.execute(sql, [
         resolvedEventId,
         resolvedTournamentId,
         resolvedSportId,
@@ -134,7 +135,8 @@ export const createMatch = async (data) => {
         match_number || null,
         placeholder_a || null,
         placeholder_b || null,
-        bracket_round || null
+        bracket_round || null,
+        score_a, score_b, winner_team_id
     ]);
     return result.insertId;
 };

@@ -4,7 +4,6 @@ import {
   Search,
   Plus,
   Calendar,
-  Building2,
   CheckCircle2,
   AlertCircle,
   XCircle,
@@ -12,10 +11,11 @@ import {
   Edit2,
   Eye,
   Trash2,
-  RefreshCw,
+  Archive,
+  Trophy,
+  Users,
   ChevronLeft,
   ChevronRight,
-  ShieldCheck,
   ShieldAlert,
   Check
 } from "lucide-react";
@@ -41,6 +41,12 @@ const PRESET_ROLES = [
   ...DEPARTMENT_ROLES
 ];
 
+function CoordinatorSlot({ holder }) {
+  return holder ? (
+    <span className="nec-app-slot"><strong>{holder.student_name}</strong><small>{holder.register_number}</small></span>
+  ) : <span className="nec-app-slot-vacant">Vacant</span>;
+}
+
 export default function AppointmentsManager() {
   // Data state
   const [appointments, setAppointments] = useState([]);
@@ -50,12 +56,11 @@ export default function AppointmentsManager() {
   const [error, setError] = useState(null);
   const [successMsg, setSuccessMsg] = useState(null);
 
-  // Tabs: 'current' (Active only) | 'history' (All)
-  const [activeTab, setActiveTab] = useState("current");
-
   // Filters
   const [search, setSearch] = useState("");
-  const [filterYear, setFilterYear] = useState("ALL");
+  const [filterYear, setFilterYear] = useState("");
+  const [overviewYear, setOverviewYear] = useState("");
+  const [departmentEditor, setDepartmentEditor] = useState(null);
   const [filterScope, setFilterScope] = useState("ALL");
   const [filterGender, setFilterGender] = useState("ALL");
   const [filterDept, setFilterDept] = useState("ALL");
@@ -66,6 +71,9 @@ export default function AppointmentsManager() {
   const [page, setPage] = useState(1);
   const pageSize = 10;
   const [totalCount, setTotalCount] = useState(0);
+  const [coverage, setCoverage] = useState(null);
+  const [coverageError, setCoverageError] = useState(false);
+  const [coverageVersion, setCoverageVersion] = useState(0);
 
   // Modals
   const [createModalOpen, setCreateModalOpen] = useState(false);
@@ -137,8 +145,14 @@ export default function AppointmentsManager() {
     loadInitialData();
   }, []);
 
-  // Fetch Appointments
+  const coverageYear = overviewYear || defaultYear;
+  const years = [...new Set([defaultYear, ...(meta.academicYears || [])])].sort().reverse();
+  const previousYears = years.filter(year => year < defaultYear);
+  const historyYear = previousYears.includes(filterYear) ? filterYear : previousYears[0];
+
+  // Fetch previous-year appointments
   const fetchAppointments = useCallback(async () => {
+    if (!historyYear) return;
     setLoading(true);
     setError(null);
     try {
@@ -146,12 +160,12 @@ export default function AppointmentsManager() {
         page,
         limit: pageSize,
         search: search.trim() || undefined,
-        academicYear: filterYear !== "ALL" ? filterYear : undefined,
+        academicYear: historyYear,
         scope: filterScope !== "ALL" ? filterScope : undefined,
         gender: filterGender !== "ALL" ? filterGender : undefined,
         departmentId: filterDept !== "ALL" ? filterDept : undefined,
         role: filterRole !== "ALL" ? filterRole : undefined,
-        status: activeTab === "current" ? "Active" : (filterStatus !== "ALL" ? filterStatus : undefined)
+        status: filterStatus !== "ALL" ? filterStatus : undefined
       };
 
       const res = await appointmentsApi.getAppointments(params);
@@ -164,11 +178,35 @@ export default function AppointmentsManager() {
     } finally {
       setLoading(false);
     }
-  }, [page, pageSize, search, filterYear, filterScope, filterGender, filterDept, filterRole, filterStatus, activeTab]);
+  }, [page, pageSize, search, historyYear, filterScope, filterGender, filterDept, filterRole, filterStatus]);
 
   useEffect(() => {
     fetchAppointments();
   }, [fetchAppointments]);
+
+  useEffect(() => {
+    let active = true;
+    setCoverage(null);
+    setCoverageError(false);
+
+    async function loadCoverage() {
+      try {
+        const params = { academicYear: coverageYear, status: coverageYear === defaultYear ? "Active" : undefined, limit: 100 };
+        const first = await appointmentsApi.getAppointments({ ...params, page: 1 });
+        if (!active) return;
+        const pages = await Promise.all(Array.from(
+          { length: Math.max(0, (first.pagination?.totalPages || 1) - 1) },
+          (_, index) => appointmentsApi.getAppointments({ ...params, page: index + 2 })
+        ));
+        if (active) setCoverage({ year: coverageYear, rows: [first, ...pages].flatMap(result => result.data || []).filter(row => row.status !== "Revoked") });
+      } catch {
+        if (active) setCoverageError(true);
+      }
+    }
+
+    loadCoverage();
+    return () => { active = false; };
+  }, [coverageYear, coverageVersion, defaultYear]);
 
   // Search Students for Modal Picker
   const handleStudentSearch = async (val) => {
@@ -209,9 +247,11 @@ export default function AppointmentsManager() {
   };
 
   // Reset Create Form
-  const resetCreateForm = () => {
+  const resetCreateForm = (defaults = {}) => {
+    const year = defaults.academicYear || defaultYear;
+    const startYear = Number(year.split("-")[0]);
     setFormData({
-      academicYear: defaultYear,
+      academicYear: year,
       scope: "Department",
       gender: "Male",
       departmentId: "",
@@ -222,9 +262,10 @@ export default function AppointmentsManager() {
       registerNumber: "",
       studentDept: "",
       appointmentDate: new Date().toISOString().split("T")[0],
-      tenureStart: `${new Date().getFullYear()}-07-01`,
-      tenureEnd: `${new Date().getFullYear() + 1}-06-30`,
-      remarks: ""
+      tenureStart: `${startYear}-07-01`,
+      tenureEnd: `${startYear + 1}-06-30`,
+      remarks: "",
+      ...defaults
     });
     setStudentQuery("");
     setStudentCandidates([]);
@@ -282,6 +323,7 @@ export default function AppointmentsManager() {
       setCreateModalOpen(false);
       resetCreateForm();
       fetchAppointments();
+      setCoverageVersion(version => version + 1);
       loadInitialData(); // Refresh metadata stats
     } catch (err) {
       console.error(err);
@@ -316,6 +358,7 @@ export default function AppointmentsManager() {
       setSuccessMsg("Appointment record updated successfully.");
       setEditModalOpen(false);
       fetchAppointments();
+      setCoverageVersion(version => version + 1);
       loadInitialData();
     } catch (err) {
       console.error(err);
@@ -342,6 +385,7 @@ export default function AppointmentsManager() {
       setRevokeModalOpen(false);
       setRevocationReason("");
       fetchAppointments();
+      setCoverageVersion(version => version + 1);
       loadInitialData();
     } catch (err) {
       console.error(err);
@@ -364,6 +408,7 @@ export default function AppointmentsManager() {
       setDeleteModalOpen(false);
       setSelectedAppointment(null);
       fetchAppointments();
+      setCoverageVersion(version => version + 1);
       loadInitialData();
     } catch (err) {
       console.error(err);
@@ -399,6 +444,37 @@ export default function AppointmentsManager() {
     }
   };
 
+  function openAppointment(department, category, collegeRole) {
+    resetCreateForm({
+      academicYear: coverageYear,
+      ...(collegeRole ? { scope: "College", roleSelect: collegeRole } : {}),
+      ...(department ? {
+        scope: "Department", departmentId: String(department.id || department.department_id),
+        gender: category, roleSelect: DEPARTMENT_ROLES[category === "Female" ? 1 : 0]
+      } : {})
+    });
+    setDepartmentEditor(null);
+    setCreateModalOpen(true);
+  }
+
+  function openRecord(record, edit = false) {
+    setDepartmentEditor(null);
+    setSelectedAppointment({ ...record });
+    setModalError(null);
+    if (edit) setEditModalOpen(true);
+    else setViewModalOpen(true);
+  }
+
+  function departmentHolder(department, category) {
+    const id = String(department.id || department.department_id);
+    return coverage?.rows.find(row => {
+      if (row.appointment_scope !== "Department" || String(row.department_id) !== id) return false;
+      const position = row.position_category || row.gender;
+      return position ? position === category
+        : (category === "Male" ? /\b(?:men|male)\b/i : /\b(?:women|female)\b/i).test(row.appointment_role);
+    });
+  }
+
   const totalPages = Math.ceil(totalCount / pageSize) || 1;
 
   return (
@@ -410,26 +486,15 @@ export default function AppointmentsManager() {
             Student Leadership Appointments
           </h1>
           <p style={{ margin: 0, fontSize: "0.88rem", color: "var(--nec-text-muted, #64748b)" }}>
-            Institutional appointments for Sports President, Department Sports Coordinators, and student leadership councils.
+            Manage appointments for Sports President, Sports Vice President, and department coordinators.
           </p>
         </div>
         <div style={{ display: "flex", gap: "10px" }}>
           <Button
-            variant="outline"
-            icon={RefreshCw}
-            onClick={() => {
-              fetchAppointments();
-              loadInitialData();
-            }}
-          >
-            Refresh
-          </Button>
-          <Button
             variant="primary"
             icon={Plus}
             onClick={() => {
-              resetCreateForm();
-              setCreateModalOpen(true);
+              openAppointment();
             }}
           >
             Appoint Student Leader
@@ -453,138 +518,69 @@ export default function AppointmentsManager() {
         </div>
       )}
 
-      {/* ── Metric Summary Cards ─────────────────────────────────────── */}
-      <div className="nec-app-stats-grid">
-        <div className="nec-app-stat-card">
-          <div className="nec-app-stat-icon primary">
-            <Award size={24} />
+          <div className="nec-app-year-bar">
+            <label htmlFor="appointment-overview-year"><Calendar size={18} /> Academic Year</label>
+            <select id="appointment-overview-year" className="nec-app-select" value={coverageYear}
+              onChange={event => setOverviewYear(event.target.value)}>
+              {years.map(year => <option key={year} value={year}>{year}{year === defaultYear ? " (Current Year)" : ""}</option>)}
+            </select>
           </div>
-          <div>
-            <div className="nec-app-stat-val">{meta?.stats?.active_count ?? appointments.filter(a => a.status === 'Active').length}</div>
-            <div className="nec-app-stat-label">Active Appointments</div>
-          </div>
-        </div>
-
-        <div className="nec-app-stat-card">
-          <div className="nec-app-stat-icon amber">
-            <ShieldCheck size={24} />
-          </div>
-          <div>
-            <div className="nec-app-stat-val">{meta?.stats?.college_leaders_count ?? appointments.filter(a => a.status === 'Active' && a.appointment_scope === 'College').length}</div>
-            <div className="nec-app-stat-label">College Level Leaders</div>
-          </div>
-        </div>
-
-        <div className="nec-app-stat-card">
-          <div className="nec-app-stat-icon success">
-            <Building2 size={24} />
-          </div>
-          <div>
-            <div className="nec-app-stat-val">{meta?.stats?.dept_coordinators_count ?? appointments.filter(a => a.status === 'Active' && a.appointment_scope === 'Department').length}</div>
-            <div className="nec-app-stat-label">Department Coordinators</div>
-          </div>
-        </div>
-
-        <div className="nec-app-stat-card">
-          <div className="nec-app-stat-icon indigo">
-            <Calendar size={24} />
-          </div>
-          <div>
-            <div className="nec-app-stat-val">{meta?.stats?.total_records ?? appointments.length}</div>
-            <div className="nec-app-stat-label">Total Appointments Recorded</div>
-          </div>
-        </div>
-      </div>
-
-      {/* ── Tabs Navigation ────────────────────────────────────────── */}
-      <div className="nec-app-tabs">
-        <button
-          type="button"
-          className={`nec-app-tab-btn ${activeTab === "current" ? "active" : ""}`}
-          onClick={() => {
-            setActiveTab("current");
-            setPage(1);
-          }}
-        >
-          <Award size={16} />
-          Current Active Tenures
-        </button>
-        <button
-          type="button"
-          className={`nec-app-tab-btn ${activeTab === "history" ? "active" : ""}`}
-          onClick={() => {
-            setActiveTab("history");
-            setPage(1);
-          }}
-        >
-          <Clock size={16} />
-          Historical &amp; All Appointments
-        </button>
-      </div>
-
-      {/* ── College-Level Leadership & Vacant Positions Summary ────── */}
-      {activeTab === "current" && (() => {
-        const targetYear = filterYear !== "ALL" ? filterYear : defaultYear;
-        const activeInYear = appointments.filter(a => a.status === "Active" && (!targetYear || a.academic_year === targetYear));
-        const collegeSlots = COLLEGE_ROLES.map(roleName => ({
-          roleName,
-          holder: activeInYear.find(a => a.appointment_scope === "College" && a.appointment_role === roleName)
-        }));
-        const academicDepts = departments.filter(d => String(d.code || "").toUpperCase() !== "DPE");
-        const vacantDeptSlots = [];
-        academicDepts.forEach(d => {
-          const dId = Number(d.id || d.department_id);
-          const hasMen = activeInYear.some(a => a.appointment_scope === "Department" && Number(a.department_id) === dId && (a.position_category === "Male" || String(a.appointment_role).includes("Men")));
-          const hasWomen = activeInYear.some(a => a.appointment_scope === "Department" && Number(a.department_id) === dId && (a.position_category === "Female" || String(a.appointment_role).includes("Women")));
-          if (!hasMen) vacantDeptSlots.push(`${d.code} (Men)`);
-          if (!hasWomen) vacantDeptSlots.push(`${d.code} (Women)`);
-        });
-        return (
-          <div className="nec-app-filter-card" style={{ marginBottom: "14px", display: "flex", flexDirection: "column", gap: "10px" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
-              <strong style={{ fontSize: "0.9rem", color: "var(--nec-text-main)" }}>
-                Leadership Coverage &amp; Vacant Positions (AY {targetYear})
-              </strong>
-              <span style={{ fontSize: "0.78rem", color: "var(--nec-text-muted)" }}>
-                Department Coordinator Slots Vacant: <strong>{vacantDeptSlots.length}</strong> / {academicDepts.length * 2}
-              </span>
-            </div>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: "10px" }}>
-              {collegeSlots.map(slot => (
-                <div
-                  key={slot.roleName}
-                  style={{
-                    padding: "6px 12px",
-                    borderRadius: "8px",
-                    border: "1px solid var(--nec-border, #e2e8f0)",
-                    fontSize: "0.8rem",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "8px"
-                  }}
-                >
-                  <strong>{slot.roleName}:</strong>
-                  {slot.holder ? (
-                    <span style={{ color: "#10b981", fontWeight: 600 }}>
-                      {slot.holder.student_name} ({slot.holder.register_number})
-                    </span>
-                  ) : (
-                    <span style={{ color: "#f59e0b", fontWeight: 600 }}>Vacant</span>
-                  )}
-                </div>
-              ))}
-            </div>
-            {vacantDeptSlots.length > 0 && (
-              <div style={{ fontSize: "0.78rem", color: "var(--nec-text-muted)" }}>
-                <strong>Vacant Department Coordinator Slots:</strong> {vacantDeptSlots.slice(0, 8).join(", ")}
-                {vacantDeptSlots.length > 8 ? ` (+${vacantDeptSlots.length - 8} more)` : ""}
+          {coverageError ? (
+            <div role="status">Could not load appointments. <Button size="sm" variant="outline"
+              onClick={() => setCoverageVersion(version => version + 1)}>Retry</Button></div>
+          ) : coverage?.year !== coverageYear ? <SkeletonLoader rows={4} /> : (
+            <section className="nec-app-overview" aria-label="Leadership coverage">
+              <h2 className="nec-app-section-heading"><span><Trophy size={19} /></span>College Leadership</h2>
+              <div className="nec-app-leadership-cards">
+                {COLLEGE_ROLES.map((role, index) => {
+                  const holder = coverage.rows.find(row => row.appointment_scope === "College" && row.appointment_role === role);
+                  const Icon = index ? Award : Trophy;
+                  return (
+                    <article className="nec-app-leadership-card" key={role}>
+                      <span className={index ? "nec-app-leader-icon" : "nec-app-leader-icon gold"}><Icon size={25} /></span>
+                      <div className="nec-app-leader-body">
+                        <h3>{role}</h3>
+                        <CoordinatorSlot holder={holder} />
+                      </div>
+                      {holder ? (
+                        <div className="nec-app-leader-actions">
+                          {renderStatusBadge(holder.status)}
+                          <button className="nec-icon-btn" type="button" aria-label={"View " + role} onClick={() => openRecord(holder)}><Eye size={15} /></button>
+                          <button className="nec-icon-btn" type="button" aria-label={"Edit " + role} onClick={() => openRecord(holder, true)}><Edit2 size={15} /></button>
+                        </div>
+                      ) : <Button variant="outline" size="sm" onClick={() => openAppointment(null, null, role)}>Appoint</Button>}
+                    </article>
+                  );
+                })}
               </div>
-            )}
-          </div>
-        );
-      })()}
 
-      {/* ── Filter & Search Toolbar ─────────────────────────────────── */}
+              <h2 className="nec-app-section-heading"><span><Users size={19} /></span>Department Coordinators</h2>
+              <div className="nec-app-coverage-table">
+                <table>
+                  <thead><tr><th scope="col">Department</th><th scope="col">Coordinator (Men)</th><th scope="col">Coordinator (Women)</th><th scope="col" aria-label="Actions" /></tr></thead>
+                  <tbody>
+                    {departments.filter(department => String(department.code).toUpperCase() !== "DPE").map(department => (
+                      <tr key={department.id || department.department_id}>
+                        <th scope="row"><strong>{department.code}</strong></th>
+                        <td><CoordinatorSlot holder={departmentHolder(department, "Male")} /></td>
+                        <td><CoordinatorSlot holder={departmentHolder(department, "Female")} /></td>
+                        <td><button type="button" className="nec-icon-btn" aria-label={"Manage " + department.code + " coordinators"}
+                          onClick={() => setDepartmentEditor(department)}><Edit2 size={16} /></button></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
+
+      <section className="nec-app-history-link" aria-label="Previous-year appointments">
+        <span className="nec-app-leader-icon"><Archive size={22} /></span>
+        <div><h2>Previous-Year Appointments</h2><p>Leadership records from earlier academic years.</p></div>
+      </section>
+
+      {previousYears.length ? (
+        <>
       <section className="nec-app-filter-card nec-appointment-filters" aria-label="Filter appointments">
         <h2>Find appointments</h2>
         <div className="nec-app-filter-row">
@@ -603,26 +599,25 @@ export default function AppointmentsManager() {
             />
           </div>
 
-          <select
+          <label className="nec-app-filter-field">Academic year
+<select
             className="nec-app-select"
-            value={filterYear}
+            value={historyYear}
             onChange={(e) => {
               setFilterYear(e.target.value);
               setPage(1);
             }}
           >
-            <option value="ALL">All Academic Years</option>
-            {meta?.academicYears?.map((yr) => (
+            {previousYears.map((yr) => (
               <option key={yr} value={yr}>
                 AY {yr}
               </option>
             ))}
-            {!meta?.academicYears?.includes(defaultYear) && (
-              <option value={defaultYear}>AY {defaultYear}</option>
-            )}
           </select>
+</label>
 
-          <select
+          <label className="nec-app-filter-field">Appointment level
+<select
             className="nec-app-select"
             value={filterScope}
             onChange={(e) => {
@@ -634,8 +629,10 @@ export default function AppointmentsManager() {
             <option value="College">College Level</option>
             <option value="Department">Department Level</option>
           </select>
+</label>
 
-          <select
+          <label className="nec-app-filter-field">Coordinator category
+<select
             className="nec-app-select"
             value={filterGender}
             onChange={(e) => {
@@ -643,12 +640,14 @@ export default function AppointmentsManager() {
               setPage(1);
             }}
           >
-            <option value="ALL">All Wings / Genders</option>
-            <option value="Male">👨 Boys Wing (Male)</option>
-            <option value="Female">👩 Girls Wing (Female)</option>
+            <option value="ALL">All coordinator categories</option>
+            <option value="Male">Men</option>
+            <option value="Female">Women</option>
           </select>
+</label>
 
-          <select
+          <label className="nec-app-filter-field">Leadership position
+<select
             className="nec-app-select"
             value={filterRole}
             onChange={(e) => {
@@ -663,8 +662,10 @@ export default function AppointmentsManager() {
               </option>
             ))}
           </select>
+</label>
 
-          <select
+          <label className="nec-app-filter-field">Department
+<select
             className="nec-app-select"
             value={filterDept}
             onChange={(e) => {
@@ -679,9 +680,10 @@ export default function AppointmentsManager() {
               </option>
             ))}
           </select>
+</label>
 
-          {activeTab === "history" && (
-            <select
+            <label className="nec-app-filter-field">Status
+<select
               className="nec-app-select"
               value={filterStatus}
               onChange={(e) => {
@@ -694,14 +696,14 @@ export default function AppointmentsManager() {
               <option value="Completed">Completed</option>
               <option value="Revoked">Revoked</option>
             </select>
-          )}
+</label>
 
           <Button
             variant="ghost"
             size="sm"
             onClick={() => {
               setSearch("");
-              setFilterYear("ALL");
+              setFilterYear(previousYears[0] || "");
               setFilterScope("ALL");
               setFilterGender("ALL");
               setFilterDept("ALL");
@@ -714,8 +716,6 @@ export default function AppointmentsManager() {
           </Button>
         </div>
       </section>
-
-      {/* ── Appointments Table ─────────────────────────────────────── */}
       <div className="nec-card" style={{ padding: 0, overflow: "hidden" }}>
         {loading ? (
           <div style={{ padding: "30px" }}>
@@ -724,10 +724,8 @@ export default function AppointmentsManager() {
         ) : appointments.length === 0 ? (
           <div style={{ padding: "40px 20px" }}>
             <EmptyState
-              title={activeTab === "current" ? "No Active Appointments Found" : "No Appointments on Record"}
-              message={activeTab === "current" 
-                ? "There are no student leaders currently active for the selected filters. Use 'Appoint Student Leader' to establish appointments."
-                : "No historical or archived student appointment records match your criteria."}
+              title="No Appointments on Record"
+              message="No previous-year appointments match these filters."
             />
           </div>
         ) : (
@@ -735,9 +733,7 @@ export default function AppointmentsManager() {
             <table className="nec-table">
               <thead>
                 <tr>
-                  <th style={{ width: "80px" }}>Appt #</th>
                   <th>Student Name</th>
-                  <th style={{ width: "125px" }}>Register #</th>
                   <th>Appointment Title</th>
                   <th style={{ width: "125px" }}>Position Category</th>
                   <th style={{ width: "135px" }}>Dept / Scope</th>
@@ -757,11 +753,6 @@ export default function AppointmentsManager() {
                   return (
                     <tr key={a.appointment_id || a.id}>
                       <td>
-                        <span style={{ fontFamily: "monospace", fontSize: "0.85rem", color: "#64748b" }}>
-                          #{a.appointment_id || a.id}
-                        </span>
-                      </td>
-                      <td>
                         <strong style={{ fontSize: "0.92rem", color: "var(--nec-text-main, #0f172a)" }}>
                           {a.student_name || a.studentName}
                         </strong>
@@ -770,11 +761,6 @@ export default function AppointmentsManager() {
                             Batch: {a.batch} {a.section ? `(${a.section})` : ""}
                           </div>
                         )}
-                      </td>
-                      <td>
-                        <span style={{ fontFamily: "monospace", fontSize: "0.88rem" }}>
-                          {a.register_number || a.registerNumber || "N/A"}
-                        </span>
                       </td>
                       <td>
                         <strong style={{ fontSize: "0.9rem", color: "var(--nec-text-main, #0f172a)" }}>
@@ -907,6 +893,38 @@ export default function AppointmentsManager() {
           </div>
         )}
       </div>
+
+        </>
+      ) : <EmptyState title="No previous-year appointments" message="Earlier academic years will appear here when appointments are recorded." />}
+
+      {departmentEditor && (
+        <Modal isOpen title={departmentEditor.code + " coordinators"} onClose={() => setDepartmentEditor(null)}>
+          <div className="nec-app-department-editor">
+            {[["Male", "Men"], ["Female", "Women"]].map(([category, label]) => {
+              const holder = departmentHolder(departmentEditor, category);
+              return (
+                <div key={category}>
+                  <h3>{label}</h3>
+                  <CoordinatorSlot holder={holder} />
+                  {holder ? (
+                    <div className="nec-app-leader-actions">
+                      <Button variant="outline" size="sm" onClick={() => openRecord(holder)}>View</Button>
+                      <Button variant="outline" size="sm" onClick={() => openRecord(holder, true)}>Edit</Button>
+                      {holder.status === "Active" && <Button variant="outline" size="sm" onClick={() => {
+                        setSelectedAppointment(holder);
+                        setDepartmentEditor(null);
+                        setRevocationReason("");
+                        setModalError(null);
+                        setRevokeModalOpen(true);
+                      }}>Revoke</Button>}
+                    </div>
+                  ) : <Button variant="primary" size="sm" onClick={() => openAppointment(departmentEditor, category)}>Appoint</Button>}
+                </div>
+              );
+            })}
+          </div>
+        </Modal>
+      )}
 
       {/* ════════════════════════════════════════════════════════════════════
           MODAL 1: CREATE NEW LEADERSHIP APPOINTMENT
@@ -1182,7 +1200,7 @@ export default function AppointmentsManager() {
         <Modal
           isOpen={viewModalOpen}
           onClose={() => setViewModalOpen(false)}
-          title={`Appointment Dossier · #${selectedAppointment.appointment_id || selectedAppointment.id}`}
+          title="Appointment Dossier"
           size="md"
         >
           <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
@@ -1278,7 +1296,7 @@ export default function AppointmentsManager() {
         <Modal
           isOpen={editModalOpen}
           onClose={() => setEditModalOpen(false)}
-          title={`Edit Appointment · #${selectedAppointment.appointment_id || selectedAppointment.id}`}
+          title="Edit Appointment"
           size="md"
         >
           <form onSubmit={handleEditSubmit} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>

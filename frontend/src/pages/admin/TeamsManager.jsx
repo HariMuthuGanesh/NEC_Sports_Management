@@ -6,8 +6,9 @@ import Badge from "../../components/common/Badge";
 import Button from "../../components/common/Button";
 import { Modal } from "../../components/common/Modal";
 import ErrorState from "../../components/common/ErrorState";
-import { Users, Filter, Plus, Trophy, Calendar, Eye, Activity, CheckCircle2, AlertCircle, X, Trash2, Ban, UserCheck, Crown } from "lucide-react";
+import { Users, Plus, Eye, CheckCircle2, AlertCircle, Trash2, Ban, Crown } from "lucide-react";
 import "./AdminPortal.css";
+import "./TeamsManager.css";
 
 export default function TeamsManager() {
   const [teams, setTeams] = useState([]);
@@ -17,13 +18,12 @@ export default function TeamsManager() {
   const [sports, setSports] = useState([]);
   const [tournaments, setTournaments] = useState([]);
   const [events, setEvents] = useState([]);
-  const [coordinators, setCoordinators] = useState([]);
-  const [selectedCoordinator, setSelectedCoordinator] = useState(null);
-  const [coordinatorModalOpen, setCoordinatorModalOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
   // Tournament and Event Filters
+  const [scope, setScope] = useState("Intramural");
+  const [sportFilter, setSportFilter] = useState("ALL");
   const [selectedTournamentFilter, setSelectedTournamentFilter] = useState("ALL");
   const [selectedEventFilter, setSelectedEventFilter] = useState("ALL");
 
@@ -47,7 +47,6 @@ export default function TeamsManager() {
 
   // Filter State
   const [selectedDeptFilter, setSelectedDeptFilter] = useState("ALL");
-  const [showFilterDropdown, setShowFilterDropdown] = useState(false);
 
   const initialFormState = {
     name: "",
@@ -69,15 +68,13 @@ export default function TeamsManager() {
       teamsApi.getTeams ? teamsApi.getTeams() : Promise.resolve([]),
       sportsApi.getDepartments ? sportsApi.getDepartments() : Promise.resolve([]),
       sportsApi.getSports ? sportsApi.getSports() : Promise.resolve([]),
-      sportsApi.getCoordinators ? sportsApi.getCoordinators() : Promise.resolve([]),
       tournamentsApi.getTournaments ? tournamentsApi.getTournaments().catch(() => []) : Promise.resolve([]),
       eventsApi.getEvents ? eventsApi.getEvents().catch(() => []) : Promise.resolve([])
     ])
-      .then(([teamsData, deptsData, sportsData, coordsData, toursData, eventsData]) => {
+      .then(([teamsData, deptsData, sportsData, toursData, eventsData]) => {
         setTeams(Array.isArray(teamsData) ? teamsData : []);
         setDepartments(Array.isArray(deptsData) ? deptsData : []);
         setSports(Array.isArray(sportsData) ? sportsData : []);
-        setCoordinators(Array.isArray(coordsData?.data || coordsData) ? (coordsData?.data || coordsData) : []);
         setTournaments(Array.isArray(toursData) ? toursData : []);
         setEvents(Array.isArray(eventsData) ? eventsData : []);
 
@@ -120,7 +117,9 @@ export default function TeamsManager() {
     setFormData({
       ...initialFormState,
       department: departments[0]?.code || "CSE",
-      sport_id: sports[0]?.sport_id || ""
+      tournament_id: selectedTournamentFilter === "ALL" ? "" : selectedTournamentFilter,
+      event_id: selectedEventFilter === "ALL" ? "" : selectedEventFilter,
+      sport_id: eventById.get(selectedEventFilter)?.sport_id || eventById.get(selectedEventFilter)?.sportId || ""
     });
     setIsRegisterModalOpen(true);
   };
@@ -137,6 +136,12 @@ export default function TeamsManager() {
       return;
     }
 
+    const event = events.find(item => String(item.event_id || item.id) === String(formData.event_id));
+    if (!event || String(event.tournament_id || event.tournamentId) !== String(formData.tournament_id)) {
+      setFormError("Select a tournament and one of its events.");
+      return;
+    }
+
     setSubmitting(true);
     setFormError(null);
 
@@ -145,7 +150,7 @@ export default function TeamsManager() {
         name: formData.name.trim(),
         department: formData.department || "CSE",
         deptCode: formData.department || "CSE",
-        sport_id: formData.sport_id || sports[0]?.sport_id,
+        sport_id: event.sport_id || event.sportId,
         tournament_id: formData.tournament_id ? Number(formData.tournament_id) : null,
         event_id: formData.event_id ? Number(formData.event_id) : null,
         team_type: formData.team_type || "Inter-Department",
@@ -200,7 +205,7 @@ export default function TeamsManager() {
       const updatedRoster = await playersApi.getPlayersByTeam(teamId);
       setTeamRoster(updatedRoster);
 
-      // Refresh catalog and coordinator stats
+      // Refresh the team catalog
       loadTeams();
 
       const newCaptain = updatedRoster.find(p => p.role === "Captain");
@@ -249,61 +254,51 @@ export default function TeamsManager() {
     });
   };
 
-  // Filtered dataset
-  const displayedTeams = teams
-    .filter(t => statusFilter === "ALL" || t.status === statusFilter)
-    .filter(t => selectedDeptFilter === "ALL"
-      || (t.deptCode || t.deptName || "").toUpperCase() === selectedDeptFilter.toUpperCase())
-    .filter(t => selectedTournamentFilter === "ALL"
-      || String(t.tournamentId || t.tournament_id) === String(selectedTournamentFilter)
-      || (t.tournamentName && t.tournamentName === selectedTournamentFilter))
-    .filter(t => selectedEventFilter === "ALL"
-      || String(t.eventId || t.event_id) === String(selectedEventFilter)
-      || (t.eventName && t.eventName === selectedEventFilter));
+  const scopedTournaments = tournaments.filter(tournament =>
+    formatScope(tournament.scope || tournament.tournament_scope) === formatScope(scope));
+  const tournamentById = new Map(scopedTournaments.map(tournament =>
+    [String(tournament.tournament_id || tournament.id), tournament]));
+  const availableEvents = events.filter(event => String(event.tournament_id || event.tournamentId) === selectedTournamentFilter);
+  const eventById = new Map(events.map(event => [String(event.event_id || event.id), event]));
+  const filteredRequests = teams.filter(team =>
+    tournamentById.has(String(team.tournamentId || team.tournament_id)) &&
+    (selectedTournamentFilter === "ALL" || String(team.tournamentId || team.tournament_id) === selectedTournamentFilter) &&
+    (selectedEventFilter === "ALL" || String(team.eventId || team.event_id) === selectedEventFilter) &&
+    (sportFilter === "ALL" || String(team.sportId || team.sport_id) === sportFilter) &&
+    (selectedDeptFilter === "ALL" || (team.deptCode || "").toUpperCase() === selectedDeptFilter.toUpperCase())
+  );
+  const displayedTeams = filteredRequests.filter(team => statusFilter === "ALL" || team.status === statusFilter);
+
+  function clearFilters() {
+    setSelectedTournamentFilter("ALL");
+    setSelectedEventFilter("ALL");
+    setSportFilter("ALL");
+    setSelectedDeptFilter("ALL");
+  }
 
   const columns = [
     {
       key: "name",
-      label: "Team Info",
-      render: (val, row) => (
-        <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-          <div style={{
-            width: "42px",
-            height: "42px",
-            borderRadius: "8px",
-            backgroundColor: "var(--nec-surface-raised, #f1f5f9)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            color: "var(--nec-navy, #1e3a8a)"
-          }}>
-            <Trophy size={20} />
-          </div>
-          <div>
-            <strong style={{ fontSize: "0.95rem" }}>{val || row.team_name}</strong>
-            {(row.tournamentName || row.eventName) && (
-              <div style={{ fontSize: "0.75rem", color: "var(--nec-navy, #1e3a8a)", fontWeight: 600, display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap", marginTop: "2px" }}>
-                <span>{row.tournamentName ? `${row.tournamentName} ` : ""}</span>
-                {row.eventName && <span>• {row.eventName}</span>}
-                {row.tournamentScope && (
-                  <Badge variant="outline" style={{ fontSize: "0.68rem", fontWeight: 700 }}>
-                    {formatScope(row.tournamentScope)}
-                  </Badge>
-                )}
-              </div>
-            )}
-            <div style={{ fontSize: "0.75rem", color: "var(--nec-text-muted)" }}>
-              {row.deptCode || row.deptName || "College Team"} • {row.sportName || "Sport"} {row.genderCategory ? `(${row.genderCategory})` : ""}
-            </div>
-            {row.rejectionReason && (
-              <div style={{ fontSize: "0.72rem", color: "#dc2626", marginTop: "2px" }}>
-                Reason: {row.rejectionReason}
-              </div>
-            )}
-          </div>
+      label: "Team",
+      render: (name, row) => (
+        <div className="nec-team-request-context">
+          <strong>{name || row.team_name}</strong>
+          <small>{row.deptCode || row.deptName || "College Team"}</small>
+          {row.rejectionReason && <small>Reason: {row.rejectionReason}</small>}
         </div>
       )
     },
+    {
+      key: "tournamentName",
+      label: "Tournament and event",
+      render: (name, row) => (
+        <div className="nec-team-request-context">
+          <strong>{name || tournamentById.get(String(row.tournamentId || row.tournament_id))?.name}</strong>
+          <small>Event: {row.eventName || eventById.get(String(row.eventId || row.event_id))?.name || "Unassigned"}</small>
+        </div>
+      )
+    },
+    { key: "sportName", label: "Sport", render: name => name || "Unassigned" },
     {
       key: "captainName",
       label: "Leadership",
@@ -457,177 +452,6 @@ export default function TeamsManager() {
   ];
 
   // ── Coordinator Helpers & Columns ──
-  const getTeamsForCoordinator = (coord) => {
-    if (!coord) return [];
-    const cDeptId = Number(coord.departmentId || coord.department_id);
-    const cDeptCode = (coord.departmentCode || coord.department_code || "").toUpperCase();
-    return teams.filter(t => {
-      const tDeptId = Number(t.department_id || t.deptId || t.dept_id);
-      const tDeptCode = (t.deptCode || t.dept_code || t.department || "").toUpperCase();
-      return (cDeptId && tDeptId === cDeptId) || (cDeptCode && tDeptCode === cDeptCode);
-    });
-  };
-
-  const getCaptainsForCoordinator = (coord) => {
-    const coordTeams = getTeamsForCoordinator(coord);
-    const captains = [];
-    const seen = new Set();
-    coordTeams.forEach(t => {
-      if (t.captainName && !seen.has(t.captainName + (t.captainRoll || ''))) {
-        seen.add(t.captainName + (t.captainRoll || ''));
-        captains.push({
-          name: t.captainName,
-          roll: t.captainRoll,
-          teamName: t.name,
-          sportName: t.sportName
-        });
-      }
-    });
-    return captains;
-  };
-
-  const handleOpenCoordinator = (coord) => {
-    setSelectedCoordinator(coord);
-    setCoordinatorModalOpen(true);
-  };
-
-  const displayedCoordinators = coordinators.filter(c => {
-    if (selectedDeptFilter === "ALL") return true;
-    return (c.departmentCode || c.departmentName || "").toUpperCase() === selectedDeptFilter.toUpperCase();
-  });
-
-  const coordinatorColumns = [
-    {
-      key: "fullName",
-      label: "Coordinator Name",
-      render: (val, row) => (
-        <div
-          style={{ cursor: "pointer" }}
-          onClick={() => handleOpenCoordinator(row)}
-          title="Click to view teams and captains"
-        >
-          <strong style={{ color: "var(--nec-primary, #0056b3)", fontSize: "0.95rem" }}>
-            {val || row.username}
-          </strong>
-          <div style={{ fontSize: "0.78rem", color: "var(--nec-text-muted, #64748b)" }}>
-            {row.designation || "Department Sports Coordinator"}
-          </div>
-        </div>
-      )
-    },
-    {
-      key: "departmentCode",
-      label: "Department",
-      width: "150px",
-      render: (val, row) => (
-        <div style={{ cursor: "pointer" }} onClick={() => handleOpenCoordinator(row)}>
-          <span style={{
-            display: "inline-block",
-            padding: "2px 8px",
-            borderRadius: "6px",
-            fontSize: "0.8rem",
-            fontWeight: 700,
-            background: "rgba(14, 116, 144, 0.1)",
-            color: "#0e7490",
-            border: "1px solid rgba(14, 116, 144, 0.25)"
-          }}>
-            {val || "N/A"}
-          </span>
-          <div style={{ fontSize: "0.74rem", color: "var(--nec-text-muted, #64748b)", marginTop: "2px" }}>
-            {row.departmentName}
-          </div>
-        </div>
-      )
-    },
-    {
-      key: "teams_count",
-      label: "Number of Teams",
-      width: "160px",
-      render: (_, row) => {
-        const count = getTeamsForCoordinator(row).length;
-        return (
-          <div
-            style={{ cursor: "pointer" }}
-            onClick={() => handleOpenCoordinator(row)}
-            title="Touch to view teams"
-          >
-            <span style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "6px",
-              padding: "4px 10px",
-              borderRadius: "12px",
-              fontSize: "0.82rem",
-              fontWeight: 700,
-              background: "rgba(59, 130, 246, 0.12)",
-              color: "#1d4ed8"
-            }}>
-              <Trophy size={13} />
-              {count} {count === 1 ? "Team" : "Teams"}
-            </span>
-          </div>
-        );
-      }
-    },
-    {
-      key: "captains_count",
-      label: "Number of Captains",
-      width: "170px",
-      render: (_, row) => {
-        const count = getCaptainsForCoordinator(row).length;
-        return (
-          <div
-            style={{ cursor: "pointer" }}
-            onClick={() => handleOpenCoordinator(row)}
-            title="Touch to view captains"
-          >
-            <span style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "6px",
-              padding: "4px 10px",
-              borderRadius: "12px",
-              fontSize: "0.82rem",
-              fontWeight: 700,
-              background: "rgba(16, 185, 129, 0.12)",
-              color: "#059669"
-            }}>
-              <UserCheck size={13} />
-              {count} {count === 1 ? "Captain" : "Captains"}
-            </span>
-          </div>
-        );
-      }
-    },
-    {
-      key: "contact",
-      label: "Contact",
-      render: (_, row) => (
-        <div style={{ fontSize: "0.82rem", color: "var(--nec-text-muted, #64748b)" }}>
-          {row.email && <div>✉️ {row.email}</div>}
-          {row.phone && <div>📞 {row.phone}</div>}
-        </div>
-      )
-    },
-    {
-      key: "actions",
-      label: "Actions",
-      width: "150px",
-      sortable: false,
-      render: (_, row) => (
-        <Button
-          variant="outline"
-          size="sm"
-          icon={Eye}
-          onClick={() => handleOpenCoordinator(row)}
-          title="Touch/Click to view teams and captains"
-        >
-          View Details
-        </Button>
-      )
-    }
-  ];
-
   return (
     <div className="nec-portal-page">
       {approvalNotice && <p className="nec-admin-notice" role="status">{approvalNotice}</p>}
@@ -635,175 +459,63 @@ export default function TeamsManager() {
         <div>
           <h1 className="nec-page-title" style={{ fontSize: "1.75rem" }}>Team Approvals &amp; Catalog</h1>
         </div>
-        <div style={{ display: "flex", gap: "10px", alignItems: "center", position: "relative", flexWrap: "wrap" }}>
-          {/* Tournament Filter */}
-          <select
-            className="nec-form-input"
-            style={{ padding: "6px 10px", fontSize: "0.85rem", borderRadius: "6px", maxWidth: "160px" }}
-            value={selectedTournamentFilter}
-            onChange={(e) => setSelectedTournamentFilter(e.target.value)}
-          >
-            <option value="ALL">All Tournaments</option>
-            {tournaments.map(t => (
-              <option key={t.id || t.tournament_id} value={t.id || t.tournament_id}>
-                {t.name}
-              </option>
-            ))}
-          </select>
-
-          {/* Event Filter */}
-          <select
-            className="nec-form-input"
-            style={{ padding: "6px 10px", fontSize: "0.85rem", borderRadius: "6px", maxWidth: "160px" }}
-            value={selectedEventFilter}
-            onChange={(e) => setSelectedEventFilter(e.target.value)}
-          >
-            <option value="ALL">All Events</option>
-            {events
-              .filter(ev => selectedTournamentFilter === "ALL" || String(ev.tournament_id) === String(selectedTournamentFilter))
-              .map(ev => (
-                <option key={ev.event_id || ev.id} value={ev.event_id || ev.id}>
-                  {ev.name || ev.title}
-                </option>
-              ))}
-          </select>
-
-          {/* Department Filter Toggle */}
-          <div style={{ position: "relative" }}>
-            <Button
-              variant={selectedDeptFilter !== "ALL" ? "primary" : "outline"}
-              icon={Filter}
-              onClick={() => setShowFilterDropdown(prev => !prev)}
-            >
-              {selectedDeptFilter === "ALL" ? "Filter List" : `Dept: ${selectedDeptFilter}`}
-            </Button>
-
-            {showFilterDropdown && (
-              <div style={{
-                position: "absolute",
-                top: "100%",
-                right: 0,
-                marginTop: "6px",
-                background: "var(--nec-surface, #ffffff)",
-                border: "1px solid var(--nec-border, #e2e8f0)",
-                borderRadius: "8px",
-                boxShadow: "0 8px 24px rgba(0,0,0,0.12)",
-                zIndex: 50,
-                minWidth: "180px",
-                padding: "6px"
-              }}>
-                <button
-                  type="button"
-                  style={{
-                    display: "block",
-                    width: "100%",
-                    textAlign: "left",
-                    padding: "8px 12px",
-                    borderRadius: "4px",
-                    background: selectedDeptFilter === "ALL" ? "var(--nec-surface-raised, #f1f5f9)" : "transparent",
-                    fontWeight: selectedDeptFilter === "ALL" ? "600" : "400",
-                    border: "none",
-                    cursor: "pointer",
-                    fontSize: "0.85rem"
-                  }}
-                  onClick={() => { setSelectedDeptFilter("ALL"); setShowFilterDropdown(false); }}
-                >
-                  All Departments
-                </button>
-                {departments.map(d => (
-                  <button
-                    key={d.id || d.code}
-                    type="button"
-                    style={{
-                      display: "block",
-                      width: "100%",
-                      textAlign: "left",
-                      padding: "8px 12px",
-                      borderRadius: "4px",
-                      background: selectedDeptFilter === d.code ? "var(--nec-surface-raised, #f1f5f9)" : "transparent",
-                      fontWeight: selectedDeptFilter === d.code ? "600" : "400",
-                      border: "none",
-                      cursor: "pointer",
-                      fontSize: "0.85rem"
-                    }}
-                    onClick={() => { setSelectedDeptFilter(d.code); setShowFilterDropdown(false); }}
-                  >
-                    {d.code} - {d.name}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <Button variant="primary" icon={Plus} onClick={handleOpenRegisterModal}>
-            Register Team
-          </Button>
-        </div>
+        <Button variant="primary" icon={Plus} onClick={handleOpenRegisterModal}>Register Team</Button>
       </div>
 
-      {/* Status tabs */}
-      <div role="tablist" aria-label="Team status" style={{ display: "flex", gap: "8px", marginBottom: "16px", flexWrap: "wrap" }}>
-        {[
-          { id: "ALL", label: `All (${teams.length})` },
-          { id: "Pending", label: `Pending (${teams.filter(t => t.status === "Pending").length})` },
-          { id: "Approved", label: `Approved (${teams.filter(t => t.status === "Approved").length})` },
-          { id: "Rejected", label: `Rejected (${teams.filter(t => t.status === "Rejected").length})` },
-          { id: "Disqualified", label: `Disqualified (${teams.filter(t => t.status === "Disqualified").length})` },
-          { id: "Coordinators", label: `Coordinators (${coordinators.length})` }
-        ].map(tab => (
-          <Button
-            key={tab.id}
-            variant={statusFilter === tab.id ? "primary" : "outline"}
-            size="sm"
-            role="tab"
-            aria-selected={statusFilter === tab.id}
-            onClick={() => setStatusFilter(tab.id)}
-          >
-            {tab.label}
+      <div role="group" aria-label="Competition scope" className="nec-team-request-tabs">
+        {["Intramural", "Inter-Collegiate"].map(value => (
+          <Button key={value} aria-pressed={scope === value} variant={scope === value ? "primary" : "outline"}
+            onClick={() => { setScope(value); clearFilters(); setStatusFilter("ALL"); }}>
+            {formatScope(value)}
           </Button>
         ))}
       </div>
 
-      {/* Active Filter Indicator */}
-      {selectedDeptFilter !== "ALL" && (
-        <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "16px" }}>
-          <span style={{ fontSize: "0.825rem", color: "var(--nec-text-muted)" }}>Active Filter:</span>
-          <span className="nec-demo-tag" style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
-            <strong>{selectedDeptFilter}</strong>
-            <button
-              type="button"
-              style={{ background: "none", border: "none", cursor: "pointer", padding: 0, display: "flex", alignItems: "center" }}
-              onClick={() => setSelectedDeptFilter("ALL")}
-              aria-label="Clear filter"
-            >
-              <X size={12} />
-            </button>
-          </span>
-        </div>
-      )}
+      <div className="nec-team-request-filters" aria-label="Filter team registrations">
+        <label>Tournament
+          <select className="nec-form-input" value={selectedTournamentFilter}
+            onChange={event => { setSelectedTournamentFilter(event.target.value); setSelectedEventFilter("ALL"); }}>
+            <option value="ALL">All tournaments</option>
+            {scopedTournaments.map(tournament => <option key={tournament.tournament_id || tournament.id} value={tournament.tournament_id || tournament.id}>{tournament.name}</option>)}
+          </select>
+        </label>
+        {selectedTournamentFilter !== "ALL" && (
+          <label>Event
+            <select className="nec-form-input" value={selectedEventFilter} onChange={event => setSelectedEventFilter(event.target.value)}>
+              <option value="ALL">All events in this tournament</option>
+              {availableEvents.map(event => <option key={event.event_id || event.id} value={event.event_id || event.id}>{event.name || event.title}</option>)}
+            </select>
+          </label>
+        )}
+        <label>Sport
+          <select className="nec-form-input" value={sportFilter} onChange={event => setSportFilter(event.target.value)}>
+            <option value="ALL">All sports</option>
+            {sports.map(sport => <option key={sport.sport_id || sport.id} value={sport.sport_id || sport.id}>{sport.name}</option>)}
+          </select>
+        </label>
+        <label>Department
+          <select className="nec-form-input" value={selectedDeptFilter} onChange={event => setSelectedDeptFilter(event.target.value)}>
+            <option value="ALL">All departments</option>
+            {departments.map(department => <option key={department.id || department.code} value={department.code}>{department.name}</option>)}
+          </select>
+        </label>
+        {[selectedTournamentFilter, selectedEventFilter, sportFilter, selectedDeptFilter].some(value => value !== "ALL") &&
+          <Button size="sm" variant="ghost" onClick={clearFilters}>Clear filters</Button>}
+      </div>
 
-      {error ? (
-        <div style={{ padding: "40px" }}>
-          <ErrorState onRetry={loadTeams} />
-        </div>
-      ) : statusFilter === "Coordinators" ? (
-        <Table
-          columns={coordinatorColumns}
-          data={displayedCoordinators}
-          loading={loading}
-          searchPlaceholder="Search staff coordinators by name, department, designation, email..."
-          emptyMessage={selectedDeptFilter !== "ALL" ? `No coordinator found for department ${selectedDeptFilter}.` : "No staff coordinators configured."}
-        />
-      ) : (
-        <>
-          <Table
-            columns={columns}
-            data={displayedTeams}
-            loading={loading}
-            searchPlaceholder="Search teams by name, department, captain..."
-            emptyMessage={selectedDeptFilter !== "ALL" ? `No teams found for department ${selectedDeptFilter}.` : statusFilter !== "ALL" ? `No ${statusFilter.toLowerCase()} teams.` : "No teams have registered yet. Click '+ Register Team' to create one."}
-          />
-        </>
+      <div role="group" aria-label="Registration status" className="nec-team-request-tabs">
+        {["ALL", "Pending", "Approved", "Rejected", "Disqualified"].map(value => (
+          <Button key={value} variant={statusFilter === value ? "primary" : "outline"} size="sm"
+            aria-pressed={statusFilter === value} onClick={() => setStatusFilter(value)}>
+            {value === "ALL" ? "All" : value} ({value === "ALL" ? filteredRequests.length : filteredRequests.filter(team => team.status === value).length})
+          </Button>
+        ))}
+      </div>
+
+      {error ? <ErrorState onRetry={loadTeams} /> : (
+        <Table columns={columns} data={displayedTeams} loading={loading}
+          searchPlaceholder="Search by team, tournament, event, or sport"
+          emptyMessage="No team registrations match these filters." />
       )}
 
       {/* ── Register Team Modal ── */}
@@ -862,15 +574,16 @@ export default function TeamsManager() {
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
             <div>
               <label style={{ display: "block", fontSize: "0.825rem", fontWeight: "600", marginBottom: "4px" }}>
-                Tournament
+                Tournament *
               </label>
               <select
                 className="nec-form-control"
+                required
                 value={formData.tournament_id}
-                onChange={(e) => handleInputChange("tournament_id", e.target.value)}
+                onChange={event => setFormData(previous => ({ ...previous, tournament_id: event.target.value, event_id: "", sport_id: "" }))}
               >
-                <option value="">-- General / No Tournament --</option>
-                {tournaments.map(t => (
+                <option value="">Select a tournament</option>
+                {scopedTournaments.map(t => (
                   <option key={t.id || t.tournament_id} value={t.id || t.tournament_id}>
                     {t.name}
                   </option>
@@ -879,23 +592,25 @@ export default function TeamsManager() {
             </div>
             <div>
               <label style={{ display: "block", fontSize: "0.825rem", fontWeight: "600", marginBottom: "4px" }}>
-                Event (Optional)
+                Event *
               </label>
               <select
                 className="nec-form-control"
+                required
+                disabled={!formData.tournament_id}
                 value={formData.event_id}
                 onChange={(e) => {
                   const evId = e.target.value;
                   handleInputChange("event_id", evId);
                   if (evId) {
                     const ev = events.find(x => String(x.event_id || x.id) === String(evId));
-                    if (ev && ev.sport_id) handleInputChange("sport_id", ev.sport_id);
+                    handleInputChange("sport_id", ev?.sport_id || ev?.sportId || "");
                   }
                 }}
               >
-                <option value="">-- Direct Sport / Event --</option>
+                <option value="">Select an event</option>
                 {events
-                  .filter(ev => !formData.tournament_id || String(ev.tournament_id) === String(formData.tournament_id))
+                  .filter(ev => String(ev.tournament_id || ev.tournamentId) === String(formData.tournament_id))
                   .map(ev => (
                     <option key={ev.event_id || ev.id} value={ev.event_id || ev.id}>
                       {ev.name || ev.title} ({ev.sport_name || ev.sport || "Sport"})
@@ -929,8 +644,9 @@ export default function TeamsManager() {
               <select
                 className="nec-form-control"
                 value={formData.sport_id}
-                onChange={(e) => handleInputChange("sport_id", e.target.value)}
+                disabled
               >
+                <option value="">Select an event first</option>
                 {sports.map(s => (
                   <option key={s.sport_id} value={s.sport_id}>
                     {s.name} ({s.category || "Outdoor"})
@@ -1265,240 +981,6 @@ export default function TeamsManager() {
           )}
         </div>
       </Modal>
-
-      {/* ── Coordinator Teams & Captains Modal ── */}
-      {coordinatorModalOpen && selectedCoordinator && (
-        <Modal
-          isOpen={coordinatorModalOpen}
-          onClose={() => setCoordinatorModalOpen(false)}
-          title={`Coordinator: ${selectedCoordinator.fullName || selectedCoordinator.username}`}
-          size="lg"
-          footer={
-            <Button variant="secondary" onClick={() => setCoordinatorModalOpen(false)}>
-              Close
-            </Button>
-          }
-        >
-          {(() => {
-            const coordTeams = getTeamsForCoordinator(selectedCoordinator);
-            const coordCaptains = getCaptainsForCoordinator(selectedCoordinator);
-
-            return (
-              <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
-                {/* Profile Header Box */}
-                <div style={{
-                  background: "var(--nec-bg-subtle, #f8fafc)",
-                  padding: "16px 20px",
-                  borderRadius: "10px",
-                  border: "1px solid var(--nec-border, #e2e8f0)",
-                  display: "flex",
-                  flexWrap: "wrap",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  gap: "14px"
-                }}>
-                  <div>
-                    <div style={{ fontSize: "1.15rem", fontWeight: 700, color: "var(--nec-text-main, #0f172a)" }}>
-                      {selectedCoordinator.fullName || selectedCoordinator.username}
-                    </div>
-                    <div style={{ fontSize: "0.85rem", color: "var(--nec-text-muted, #64748b)", marginTop: "2px" }}>
-                      {selectedCoordinator.designation || "Staff Coordinator"}
-                    </div>
-                    <div style={{ fontSize: "0.82rem", color: "var(--nec-text-muted, #64748b)", marginTop: "4px" }}>
-                      {selectedCoordinator.email} {selectedCoordinator.phone ? `• ${selectedCoordinator.phone}` : ""}
-                    </div>
-                  </div>
-
-                  <div style={{ display: "flex", gap: "8px" }}>
-                    <span style={{
-                      display: "inline-block",
-                      padding: "4px 10px",
-                      borderRadius: "6px",
-                      fontSize: "0.85rem",
-                      fontWeight: 700,
-                      background: "rgba(14, 116, 144, 0.12)",
-                      color: "#0e7490",
-                      border: "1px solid rgba(14, 116, 144, 0.25)"
-                    }}>
-                      Dept: {selectedCoordinator.departmentCode || "N/A"}
-                    </span>
-                  </div>
-                </div>
-
-                {/* 2 Big Stat Cards for Number of Teams and Captains */}
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "14px" }}>
-                  <div style={{
-                    background: "rgba(59, 130, 246, 0.08)",
-                    border: "1px solid rgba(59, 130, 246, 0.25)",
-                    borderRadius: "10px",
-                    padding: "14px 18px",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "14px"
-                  }}>
-                    <div style={{
-                      width: "42px",
-                      height: "42px",
-                      borderRadius: "8px",
-                      background: "rgba(59, 130, 246, 0.18)",
-                      color: "#1d4ed8",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center"
-                    }}>
-                      <Trophy size={20} />
-                    </div>
-                    <div>
-                      <div style={{ fontSize: "1.4rem", fontWeight: 800, color: "#1d4ed8" }}>
-                        {coordTeams.length}
-                      </div>
-                      <div style={{ fontSize: "0.82rem", fontWeight: 600, color: "var(--nec-text-muted, #64748b)" }}>
-                        Total Teams Managed
-                      </div>
-                    </div>
-                  </div>
-
-                  <div style={{
-                    background: "rgba(16, 185, 129, 0.08)",
-                    border: "1px solid rgba(16, 185, 129, 0.25)",
-                    borderRadius: "10px",
-                    padding: "14px 18px",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "14px"
-                  }}>
-                    <div style={{
-                      width: "42px",
-                      height: "42px",
-                      borderRadius: "8px",
-                      background: "rgba(16, 185, 129, 0.18)",
-                      color: "#059669",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center"
-                    }}>
-                      <UserCheck size={20} />
-                    </div>
-                    <div>
-                      <div style={{ fontSize: "1.4rem", fontWeight: 800, color: "#059669" }}>
-                        {coordCaptains.length}
-                      </div>
-                      <div style={{ fontSize: "0.82rem", fontWeight: 600, color: "var(--nec-text-muted, #64748b)" }}>
-                        Total Captains Assigned
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Section 1: Teams List */}
-                <div>
-                  <h4 style={{ margin: "0 0 10px 0", fontSize: "0.95rem", fontWeight: 700, color: "var(--nec-text-main, #0f172a)", display: "flex", alignItems: "center", gap: "6px" }}>
-                    <Trophy size={16} />
-                    Teams under {selectedCoordinator.departmentCode || "this Department"} ({coordTeams.length})
-                  </h4>
-
-                  {coordTeams.length === 0 ? (
-                    <div style={{ padding: "16px", background: "var(--nec-bg-subtle, #f8fafc)", borderRadius: "8px", textAlign: "center", color: "var(--nec-text-muted, #64748b)", fontSize: "0.85rem" }}>
-                      No teams registered for this department yet.
-                    </div>
-                  ) : (
-                    <div className="nec-table-responsive-wrapper">
-                      <table className="nec-table">
-                        <thead>
-                          <tr>
-                            <th>Team Name</th>
-                            <th style={{ width: "130px" }}>Sport</th>
-                            <th style={{ width: "160px" }}>Team Captain</th>
-                            <th style={{ width: "100px", textAlign: "center" }}>Squad Size</th>
-                            <th style={{ width: "110px" }}>Status</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {coordTeams.map((t) => (
-                            <tr key={t.team_id || t.id}>
-                              <td>
-                                <strong style={{ color: "var(--nec-text-main, #0f172a)" }}>
-                                  {t.name}
-                                </strong>
-                              </td>
-                              <td>{t.sportName || "Sport"}</td>
-                              <td>
-                                {t.captainName ? (
-                                  <div>
-                                    <span style={{ fontWeight: 600, color: "var(--nec-primary, #0056b3)" }}>
-                                      {t.captainName}
-                                    </span>
-                                    {t.captainRoll && (
-                                      <div style={{ fontSize: "0.75rem", color: "var(--nec-text-muted, #64748b)" }}>
-                                        {t.captainRoll}
-                                      </div>
-                                    )}
-                                  </div>
-                                ) : (
-                                  <em style={{ color: "var(--nec-text-muted, #94a3b8)" }}>Unassigned</em>
-                                )}
-                              </td>
-                              <td style={{ textAlign: "center" }}>{t.memberCount || 0}</td>
-                              <td>
-                                <Badge status={t.status === "Approved" ? "success" : t.status === "Disqualified" ? "danger" : "warning"}>
-                                  {t.status}
-                                </Badge>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </div>
-
-                {/* Section 2: Captains List */}
-                <div>
-                  <h4 style={{ margin: "0 0 10px 0", fontSize: "0.95rem", fontWeight: 700, color: "var(--nec-text-main, #0f172a)", display: "flex", alignItems: "center", gap: "6px" }}>
-                    <UserCheck size={16} />
-                    Captains under {selectedCoordinator.departmentCode || "this Department"} ({coordCaptains.length})
-                  </h4>
-
-                  {coordCaptains.length === 0 ? (
-                    <div style={{ padding: "16px", background: "var(--nec-bg-subtle, #f8fafc)", borderRadius: "8px", textAlign: "center", color: "var(--nec-text-muted, #64748b)", fontSize: "0.85rem" }}>
-                      No captains assigned in this department yet.
-                    </div>
-                  ) : (
-                    <div className="nec-table-responsive-wrapper">
-                      <table className="nec-table">
-                        <thead>
-                          <tr>
-                            <th>Captain Athlete Name</th>
-                            <th style={{ width: "130px" }}>Register #</th>
-                            <th>Team Represented</th>
-                            <th style={{ width: "140px" }}>Sport</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {coordCaptains.map((cap, i) => (
-                            <tr key={i}>
-                              <td>
-                                <strong style={{ color: "var(--nec-primary, #0056b3)" }}>
-                                  {cap.name}
-                                </strong>
-                              </td>
-                              <td>{cap.roll || "N/A"}</td>
-                              <td>{cap.teamName}</td>
-                              <td>
-                                <span style={{ fontWeight: 600 }}>{cap.sportName}</span>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </div>
-              </div>
-            );
-          })()}
-        </Modal>
-      )}
 
       {/* ── Reject Team Modal ── */}
       <Modal

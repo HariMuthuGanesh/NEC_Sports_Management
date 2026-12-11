@@ -1,0 +1,25 @@
+.nec-team-request-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.nec-team-request-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  align-items: end;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding: 14px;
+  border: 1px solid var(--nec-border);
+  border-radius: 10px;
+  background: var(--nec-surface);
+}
+.nec-team-request-filters label, .nec-team-request-context {
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+}
+.nec-team-request-filters label { font-size: .82rem; font-weight: 600; }
+.nec-team-request-filters select { width: 100%; min-width: 0; }
+.nec-team-request-context small { color: var(--nec-text-muted); }

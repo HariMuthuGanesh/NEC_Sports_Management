@@ -4,6 +4,65 @@ import { assertIntraFixtures } from '../services/eventWorkflow.js';
 import { assertTeamAccess, assertMatchAccess } from '../services/accessScope.js';
 import { resolveTeamCaptainUserId, sendSystemNotification, notifyDepartmentCoordinator, notifyTeamMembers } from '../services/emailService.js';
 
+export async function recordInterCollegeResult(req, res, next) {
+    const { event_id, team_a_id, team_b_id, score_a, score_b, played_at, round = 'Final' } = req.body || {};
+    const invalid = message => Object.assign(new Error(message), { statusCode: 400 });
+    let connection;
+    try {
+        const ids = [event_id, team_a_id, team_b_id].map(Number);
+        if (ids.some(id => !Number.isSafeInteger(id) || id < 1) || ids[1] === ids[2]) {
+            throw invalid('Select an event and two different registered teams.');
+        }
+        if (![score_a, score_b].every(score => Number.isInteger(score) && score >= 0 && score <= 9999)) {
+            throw invalid('Enter whole-number scores from 0 to 9999.');
+        }
+        const played = typeof played_at === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(played_at)
+            ? new Date(played_at + ':00Z') : null;
+        if (!played || !Number.isFinite(played.getTime()) || played.toISOString().slice(0, 16) !== played_at) {
+            throw invalid('Enter the date and time the match was played.');
+        }
+        if (!['League', 'Quarter-Final', 'Semi-Final', 'Third Place', 'Final'].includes(round)) {
+            throw invalid('Select a valid match round.');
+        }
+
+        connection = await pool.getConnection();
+        await connection.beginTransaction();
+        const [[event]] = await connection.execute(`
+            SELECT e.event_id, e.tournament_id, e.sport_id, e.participation_type, tour.scope
+            FROM events e JOIN tournaments tour ON tour.tournament_id = e.tournament_id
+            WHERE e.event_id = ? FOR UPDATE
+        `, [ids[0]]);
+        if (event?.scope !== 'Inter-Collegiate' || event.participation_type === 'Individual') {
+            throw invalid('Select an Inter College team event.');
+        }
+        const [teams] = await connection.execute(`
+            SELECT team_id FROM teams WHERE team_id IN (?, ?) AND event_id = ?
+                AND tournament_id = ? AND sport_id = ? AND status = 'Approved'
+        `, [ids[1], ids[2], event.event_id, event.tournament_id, event.sport_id]);
+        if (teams.length !== 2) throw invalid('Both teams must be approved for the selected event.');
+
+        const scheduled_time = played_at.replace('T', ' ') + ':00';
+        const [[existing]] = await connection.execute(`
+            SELECT match_id FROM matches WHERE event_id = ? AND scheduled_time = ?
+                AND team_a_id IN (?, ?) AND team_b_id IN (?, ?) LIMIT 1
+        `, [event.event_id, scheduled_time, ids[1], ids[2], ids[1], ids[2]]);
+        if (existing) throw Object.assign(new Error('This match is already recorded. Open its score sheet to update it.'), { statusCode: 409 });
+        const matchId = await createMatchSql({
+            event_id: event.event_id, tournament_id: event.tournament_id, sport_id: event.sport_id,
+            team_a_id: ids[1], team_b_id: ids[2], scheduled_time, round, pool: null,
+            status: 'Completed', manual_status_override: 1, score_a, score_b,
+            winner_team_id: score_a === score_b ? null : ids[score_a > score_b ? 1 : 2]
+        }, connection);
+        await connection.commit();
+        return res.status(201).json({ success: true, data: { match_id: matchId } });
+    } catch (error) {
+        if (connection) await connection.rollback();
+        next(error);
+    } finally {
+        connection?.release();
+    }
+}
+
 /**
  * POST /api/matches
  * Schedule a new match. Admin/Coordinator only.

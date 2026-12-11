@@ -28,7 +28,6 @@ export default function MatchesManager() {
   const [filterTournament, setFilterTournament] = useState("ALL");
   const [filterEvent, setFilterEvent] = useState("ALL");
   const [filterSport, setFilterSport] = useState("ALL");
-  const [filterCategory, setFilterCategory] = useState("ALL");
   const [filterStatus, setFilterStatus] = useState("ALL");
   const [filterVenue, setFilterVenue] = useState("ALL");
 
@@ -111,7 +110,7 @@ export default function MatchesManager() {
       const safeTournaments = Array.isArray(tourList) ? tourList.filter((item) => !isInterCollege(item)) : [];
       const safeEvents = Array.isArray(evList) ? evList.filter((item) => !isInterCollege(item)) : [];
 
-      setMatches(safeMatches);
+      setMatches(safeMatches.filter(match => formatScope(match.tournament_scope || match.scope) === "Intra College"));
       setVenues(safeVenues);
       setTeams(safeTeams);
       setTournaments(safeTournaments);
@@ -417,24 +416,21 @@ export default function MatchesManager() {
   ];
 
   // ── Match Filtering Logic ──
-  const distinctTournaments = Array.from(new Set(matches.map(m => m.tournamentName || m.tournament_name).filter(Boolean)));
-  const distinctEvents = Array.from(new Set(matches.map(m => m.eventName || m.event_name).filter(Boolean)));
+  const distinctTournaments = tournaments;
+  const distinctEvents = events.filter(event => String(event.tournament_id || event.tournamentId) === filterTournament);
   const distinctSports = Array.from(new Set(matches.map(m => m.sport || m.sport_name).filter(Boolean)));
-  const distinctCategories = Array.from(new Set(matches.map(m => formatScope(m.tournament_scope || m.scope || m.eventCategory || m.category || (m.is_external ? "Inter-Collegiate" : "Intramural"))).filter(Boolean)));
   const distinctVenues = Array.from(new Set(venues.map(v => v.name).filter(Boolean)));
 
   const filteredMatches = matches.filter(m => {
-    const tour = m.tournamentName || m.tournament_name || "";
-    const ev = m.eventName || m.event_name || "";
+    const tour = String(m.tournament_id || m.tournamentId || "");
+    const ev = String(m.event_id || m.eventId || "");
     const sport = m.sport || m.sport_name || "";
-    const cat = formatScope(m.tournament_scope || m.scope || m.eventCategory || m.category || (m.is_external ? "Inter-Collegiate" : "Intramural"));
     const st = m.status || "Scheduled";
     const v = m.venue || m.venue_name || "";
 
     if (filterTournament !== "ALL" && tour !== filterTournament) return false;
     if (filterEvent !== "ALL" && ev !== filterEvent) return false;
     if (filterSport !== "ALL" && sport !== filterSport) return false;
-    if (filterCategory !== "ALL" && cat !== filterCategory) return false;
     if (filterStatus !== "ALL" && st !== filterStatus) return false;
     if (filterVenue !== "ALL" && v !== filterVenue) return false;
     return true;
@@ -444,7 +440,6 @@ export default function MatchesManager() {
     filterTournament !== "ALL" ||
     filterEvent !== "ALL" ||
     filterSport !== "ALL" ||
-    filterCategory !== "ALL" ||
     filterStatus !== "ALL" ||
     filterVenue !== "ALL";
 
@@ -452,7 +447,6 @@ export default function MatchesManager() {
     setFilterTournament("ALL");
     setFilterEvent("ALL");
     setFilterSport("ALL");
-    setFilterCategory("ALL");
     setFilterStatus("ALL");
     setFilterVenue("ALL");
   };
@@ -527,7 +521,8 @@ export default function MatchesManager() {
     <div className="nec-portal-page">
       <div className="nec-page-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px" }}>
         <div>
-          <h2 className="nec-page-title">Intra College Match Scheduler</h2>
+          <h2 className="nec-page-title">Match Scheduler</h2>
+          <p className="nec-page-desc">Schedule Intra College fixtures by tournament and event. Updates appear on the public Fixtures page.</p>
         </div>
         <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
           <Button variant="secondary" icon={Trophy} onClick={() => setIsBracketModalOpen(true)}>
@@ -542,7 +537,7 @@ export default function MatchesManager() {
             }
             setIsModalOpen(true);
           }}>
-            Schedule New Match
+            Create Fixture
           </Button>
         </div>
       </div>
@@ -612,7 +607,7 @@ export default function MatchesManager() {
 
             <div style={{
               display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+              gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 170px), 1fr))",
               gap: "12px"
             }}>
               {/* Tournament Dropdown */}
@@ -622,13 +617,13 @@ export default function MatchesManager() {
                 </label>
                 <select
                   value={filterTournament}
-                  onChange={(e) => setFilterTournament(e.target.value)}
+                  onChange={event => { setFilterTournament(event.target.value); setFilterEvent("ALL"); }}
                   className="nec-form-input"
                   style={{ width: "100%", padding: "7px 10px", fontSize: "0.825rem", borderRadius: "6px" }}
                 >
                   <option value="ALL">All Tournaments ({distinctTournaments.length})</option>
                   {distinctTournaments.map(t => (
-                    <option key={t} value={t}>{t}</option>
+                    <option key={t.tournament_id || t.id} value={t.tournament_id || t.id}>{t.name || t.title}</option>
                   ))}
                 </select>
               </div>
@@ -640,13 +635,14 @@ export default function MatchesManager() {
                 </label>
                 <select
                   value={filterEvent}
+                  disabled={filterTournament === "ALL"}
                   onChange={(e) => setFilterEvent(e.target.value)}
                   className="nec-form-input"
                   style={{ width: "100%", padding: "7px 10px", fontSize: "0.825rem", borderRadius: "6px" }}
                 >
-                  <option value="ALL">All Events ({distinctEvents.length})</option>
+                  <option value="ALL">{filterTournament === "ALL" ? "Select a tournament first" : "All events"}</option>
                   {distinctEvents.map(ev => (
-                    <option key={ev} value={ev}>{ev}</option>
+                    <option key={ev.event_id || ev.id} value={ev.event_id || ev.id}>{ev.name || ev.title}</option>
                   ))}
                 </select>
               </div>
@@ -665,24 +661,6 @@ export default function MatchesManager() {
                   <option value="ALL">All Sports ({distinctSports.length})</option>
                   {distinctSports.map(sp => (
                     <option key={sp} value={sp}>{sp}</option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Category Dropdown */}
-              <div>
-                <label style={{ display: "block", fontSize: "0.75rem", fontWeight: 600, color: "var(--nec-text-muted, #64748b)", marginBottom: "4px" }}>
-                  Category
-                </label>
-                <select
-                  value={filterCategory}
-                  onChange={(e) => setFilterCategory(e.target.value)}
-                  className="nec-form-input"
-                  style={{ width: "100%", padding: "7px 10px", fontSize: "0.825rem", borderRadius: "6px" }}
-                >
-                  <option value="ALL">All Categories</option>
-                  {distinctCategories.map(cat => (
-                    <option key={cat} value={cat}>{cat}</option>
                   ))}
                 </select>
               </div>

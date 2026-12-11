@@ -509,3 +509,17 @@
 .nec-admin-notice { background: var(--nec-surface-raised); border: 1px solid var(--nec-border); border-radius: 8px; padding: 10px 14px; }
 
 .nec-fixture-form-section { color: var(--nec-text-main); font-size: .95rem; margin: 6px 0 0; }
+
+.nec-sports-workflow-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 12px;
+  padding: 14px;
+  margin-bottom: 14px;
+  border: 1px solid var(--nec-border);
+  border-radius: 10px;
+  background: var(--nec-surface);
+}
+.nec-sports-workflow-filters label { display: grid; gap: 5px; min-width: 0; font-size: .82rem; font-weight: 650; }
+.nec-sports-workflow-filters select { width: 100%; min-width: 0; }
+.nec-sports-workflow-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }

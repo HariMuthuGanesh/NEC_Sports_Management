@@ -66,7 +66,7 @@ import {
     getPublicHomeSummary,
     getPublicTournamentDetailsController
 } from '../controllers/sportsController.js';
-import { createMatch, deleteMatch, updateMatchStatus, updateScore, generateBracketFixtures } from '../controllers/matchController.js';
+import { recordInterCollegeResult, createMatch, deleteMatch, updateMatchStatus, updateScore, generateBracketFixtures } from '../controllers/matchController.js';
 import {
     addPlayerToTeam,
     createTeam,
@@ -337,6 +337,7 @@ router.put('/matches/:id/score', protect, authorize('Admin'), validateScoreInput
 router.patch('/matches/:id/score', protect, authorize('Admin'), validateScoreInput, updateScore);
 
 // Match CRUD - schedule, cancel, update status, generate bracket
+router.post('/matches/inter-college-results', protect, authorize('Admin'), recordInterCollegeResult);
 router.post('/matches/generate-bracket', protect, authorize('Admin', 'Sports President'), generateBracketFixtures);
 router.post('/matches', protect, authorize('Admin', 'Sports President', 'Coordinator'), createMatch);
 router.delete('/matches/:id', protect, authorize('Admin', 'Sports President'), deleteMatch);

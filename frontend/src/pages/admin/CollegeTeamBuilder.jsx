@@ -1,17 +1,13 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { sportsApi, collegeTeamsApi, teamsApi, playersApi, tournamentsApi, eventsApi } from "../../services/api/apiServices";
-import Badge from "../../components/common/Badge";
+import { sportsApi, collegeTeamsApi } from "../../services/api/apiServices";
 import Button from "../../components/common/Button";
 import { Modal } from "../../components/common/Modal";
 import EmptyState from "../../components/common/EmptyState";
 import SkeletonLoader from "../../components/common/SkeletonLoader";
 import {
   Search,
-  Filter,
-  RotateCcw,
   Building2,
   Trophy,
-  Users,
   CheckCircle2,
   AlertCircle,
   Eye,
@@ -22,9 +18,7 @@ import {
   ChevronsRight,
   Medal,
   Sparkles,
-  ShieldCheck,
-  Calendar,
-  X
+  ShieldCheck
 } from "lucide-react";
 import "./AdminPortal.css";
 import "./CollegeTeamBuilder.css";
@@ -33,33 +27,14 @@ export default function CollegeTeamBuilder() {
   // ── Global Data ──────────────────────────────────────────────────────────
   const [sports, setSports] = useState([]);
   const [departments, setDepartments] = useState([]);
-  const [allTeams, setAllTeams] = useState([]);
   const [collegeTeams, setCollegeTeams] = useState([]);
-  const [tournaments, setTournaments] = useState([]);
-  const [events, setEvents] = useState([]);
   const [loadingInitial, setLoadingInitial] = useState(true);
   const [globalError, setGlobalError] = useState(null);
 
-  // Active View Tab: 'dept-teams' | 'college-squads' | 'builder'
-  const [activeTab, setActiveTab] = useState("dept-teams");
+  const [activeTab, setActiveTab] = useState("college-squads");
 
-  // ── Department-Wise Teams Filter & Search State ──────────────────────────
-  const [teamSearch, setTeamSearch] = useState("");
-  const [filterTournament, setFilterTournament] = useState("ALL");
-  const [filterEvent, setFilterEvent] = useState("ALL");
-  const [filterScope, setFilterScope] = useState("ALL");
-  const [filterDept, setFilterDept] = useState("ALL");
-  const [filterCategory, setFilterCategory] = useState("ALL");
-  const [filterSport, setFilterSport] = useState("ALL");
-  const [filterStatus, setFilterStatus] = useState("ALL");
-  const [teamCurrentPage, setTeamCurrentPage] = useState(1);
-  const [teamPageSize, setTeamPageSize] = useState(8);
 
   // ── College Team Builder State ───────────────────────────────────────────
-  const [builderTournamentId, setBuilderTournamentId] = useState("");
-  const [builderEventId, setBuilderEventId] = useState("");
-  const [builderScope, setBuilderScope] = useState("College"); // "College" | "Department"
-  const [builderDeptId, setBuilderDeptId] = useState("");
   const [editingCollegeTeamId, setEditingCollegeTeamId] = useState(null);
   const [selectedSportId, setSelectedSportId] = useState("");
   const [customTeamName, setCustomTeamName] = useState("");
@@ -72,7 +47,7 @@ export default function CollegeTeamBuilder() {
   const [builderSearch, setBuilderSearch] = useState("");
   const [builderDeptFilter, setBuilderDeptFilter] = useState("ALL");
   const [builderPage, setBuilderPage] = useState(1);
-  const [builderPageSize, setBuilderPageSize] = useState(8);
+  const [builderPageSize] = useState(8);
 
   // ── Selected College Teams State ────────────────────────────────────────
   const [collegeSearch, setCollegeSearch] = useState("");
@@ -93,21 +68,15 @@ export default function CollegeTeamBuilder() {
     setLoadingInitial(true);
     setGlobalError(null);
     try {
-      const [sportsData, deptsData, teamsData, collegeData, toursData, evsData] = await Promise.all([
-        sportsApi.getSports ? sportsApi.getSports() : Promise.resolve([]),
-        sportsApi.getDepartments ? sportsApi.getDepartments() : Promise.resolve([]),
-        teamsApi.getTeams ? teamsApi.getTeams() : Promise.resolve([]),
-        collegeTeamsApi.getCollegeTeams ? collegeTeamsApi.getCollegeTeams() : Promise.resolve([]),
-        tournamentsApi.getTournaments ? tournamentsApi.getTournaments().catch(() => []) : Promise.resolve([]),
-        eventsApi.getEvents ? eventsApi.getEvents().catch(() => []) : Promise.resolve([])
+      const [sportsData, deptsData, collegeData] = await Promise.all([
+        sportsApi.getSports(),
+        sportsApi.getDepartments(),
+        collegeTeamsApi.getCollegeTeams()
       ]);
 
       setSports(Array.isArray(sportsData) ? sportsData : []);
       setDepartments(Array.isArray(deptsData) ? deptsData : []);
-      setAllTeams(Array.isArray(teamsData) ? teamsData : []);
       setCollegeTeams(Array.isArray(collegeData?.data || collegeData) ? (collegeData?.data || collegeData) : []);
-      setTournaments(Array.isArray(toursData) ? toursData : []);
-      setEvents(Array.isArray(evsData) ? evsData : []);
     } catch (err) {
       console.error(err);
       setGlobalError(err.message || "Failed to load team and department records.");
@@ -128,88 +97,6 @@ export default function CollegeTeamBuilder() {
     });
     return map;
   }, [sports]);
-
-  // Unique Sports Categories available in the database
-  const availableCategories = useMemo(() => {
-    const cats = new Set();
-    sports.forEach((s) => {
-      if (s.category) cats.add(s.category);
-    });
-    return Array.from(cats);
-  }, [sports]);
-
-  // ── Department-Wise Teams Filtering & Pagination ─────────────────────────
-  const filteredTeams = useMemo(() => {
-    return allTeams.filter((t) => {
-      // 0. Tournament & Event Filters
-      if (filterTournament !== "ALL") {
-        if (String(t.tournamentId || t.tournament_id) !== String(filterTournament) && t.tournamentName !== filterTournament) return false;
-      }
-      if (filterEvent !== "ALL") {
-        if (String(t.eventId || t.event_id) !== String(filterEvent) && t.eventName !== filterEvent) return false;
-      }
-      if (filterScope !== "ALL") {
-        const scope = t.team_type || t.teamType || (t.dept_id || t.deptId || t.department_id ? "Inter-Department" : "Outer-College");
-        if (scope !== filterScope) return false;
-      }
-
-      // 1. Department Filter
-      if (filterDept !== "ALL") {
-        const teamDept = String(t.deptCode || t.deptName || t.department || "").toUpperCase();
-        if (teamDept !== filterDept.toUpperCase()) return false;
-      }
-
-      // 2. Sport Filter
-      if (filterSport !== "ALL") {
-        if (String(t.sportId || t.sport_id) !== String(filterSport)) return false;
-      }
-
-      // 3. Category Filter
-      const sportObj = sportsMap[t.sportId || t.sport_id];
-      const category = (t.sportCategory || sportObj?.category || "").toUpperCase();
-      if (filterCategory !== "ALL") {
-        if (category !== filterCategory.toUpperCase()) return false;
-      }
-
-      // 4. Status Filter
-      if (filterStatus !== "ALL") {
-        if ((t.status || "Approved").toUpperCase() !== filterStatus.toUpperCase()) return false;
-      }
-
-      // 5. Search Text Filter
-      if (teamSearch.trim()) {
-        const query = teamSearch.toLowerCase();
-        const nameMatch = (t.name || "").toLowerCase().includes(query);
-        const deptMatch = (t.deptCode || t.deptName || "").toLowerCase().includes(query);
-        const sportMatch = (t.sportName || sportObj?.name || "").toLowerCase().includes(query);
-        const catMatch = category.toLowerCase().includes(query);
-        const captainMatch = (t.captainName || "").toLowerCase().includes(query) || (t.captainRoll || "").toLowerCase().includes(query);
-        if (!nameMatch && !deptMatch && !sportMatch && !catMatch && !captainMatch) {
-          return false;
-        }
-      }
-
-      return true;
-    });
-  }, [allTeams, filterTournament, filterEvent, filterScope, filterDept, filterSport, filterCategory, filterStatus, teamSearch, sportsMap]);
-
-  const totalTeamPages = Math.ceil(filteredTeams.length / teamPageSize) || 1;
-  const paginatedTeams = useMemo(() => {
-    const start = (teamCurrentPage - 1) * teamPageSize;
-    return filteredTeams.slice(start, start + teamPageSize);
-  }, [filteredTeams, teamCurrentPage, teamPageSize]);
-
-  const resetTeamFilters = () => {
-    setTeamSearch("");
-    setFilterTournament("ALL");
-    setFilterEvent("ALL");
-    setFilterScope("ALL");
-    setFilterDept("ALL");
-    setFilterCategory("ALL");
-    setFilterSport("ALL");
-    setFilterStatus("ALL");
-    setTeamCurrentPage(1);
-  };
 
   // ── Category Badge Helper ───────────────────────────────────────────────
   const renderCategoryBadge = (category, sportType) => {
@@ -234,33 +121,6 @@ export default function CollegeTeamBuilder() {
         )}
       </div>
     );
-  };
-
-  // ── View Team Roster ────────────────────────────────────────────────────
-  const handleViewRoster = async (team) => {
-    const sportObj = sportsMap[team.sportId || team.sport_id];
-    setModalTarget({
-      title: team.name,
-      subtitle: team.tournamentName || "Department Sports Squad",
-      dept: team.deptCode || team.deptName || "NEC",
-      sport: team.sportName || sportObj?.name || "Sport",
-      category: team.sportCategory || sportObj?.category || "Open",
-      isCollegeTeam: false
-    });
-    setRosterList([]);
-    setRosterError(null);
-    setRosterLoading(true);
-    setRosterModalOpen(true);
-
-    try {
-      const players = await playersApi.getPlayersByTeam(team.team_id || team.id);
-      setRosterList(Array.isArray(players) ? players : []);
-    } catch (err) {
-      console.error(err);
-      setRosterError(err.message || "Failed to load players for this team.");
-    } finally {
-      setRosterLoading(false);
-    }
   };
 
   // ── View Confirmed College Squad ────────────────────────────────────────
@@ -352,7 +212,6 @@ export default function CollegeTeamBuilder() {
   const handleEditCollegeSquad = async (team) => {
     const teamId = team.college_team_id || team.id;
     const sportId = String(team.sport_id);
-    setBuilderScope("College");
     setActiveTab("builder");
     setSelectedSportId(sportId);
     setEditingCollegeTeamId(teamId);
@@ -402,11 +261,6 @@ export default function CollegeTeamBuilder() {
   const handleConfirmTeam = async () => {
     if (!selectedSportId) return;
 
-    if (builderScope === "Department" && !builderDeptId) {
-      setBuilderError("Please select a Department for the Department Team.");
-      return;
-    }
-
     const selectedPlayers = suggestions
       .filter((p) => selectedPlayersMap[p.student_id])
       .map((p) => ({
@@ -424,50 +278,28 @@ export default function CollegeTeamBuilder() {
     setBuilderSuccess(null);
 
     try {
-      if (builderScope === "Department") {
-        const dObj = departments.find((d) => String(d.id || d.department_id) === String(builderDeptId));
-        const finalName = customTeamName.trim() || `${dObj?.code || "Dept"} ${sportsMap[selectedSportId]?.name || "Squad"}`;
-        await teamsApi.registerTeam({
-          name: finalName,
-          tournament_id: builderTournamentId ? Number(builderTournamentId) : null,
-          event_id: builderEventId ? Number(builderEventId) : null,
-          sport_id: Number(selectedSportId),
-          department_id: Number(builderDeptId),
-          status: "Pending",
-          team_type: "Inter-Department",
-          player_ids: selectedPlayers.map((p) => p.student_id)
-        });
+      const res = await collegeTeamsApi.confirmTeam(
+        Number(selectedSportId),
+        selectedPlayers,
+        customTeamName.trim() || null,
+        editingCollegeTeamId
+      );
 
-        const teamsData = await teamsApi.getTeams();
-        setAllTeams(Array.isArray(teamsData) ? teamsData : []);
-        setBuilderSuccess(`Department team "${finalName}" registered and submitted for approval with ${selectedPlayers.length} athletes!`);
-        setTimeout(() => {
-          setActiveTab("dept-teams");
-        }, 700);
-      } else {
-        const res = await collegeTeamsApi.confirmTeam(
-          Number(selectedSportId),
-          selectedPlayers,
-          customTeamName.trim() || null,
-          editingCollegeTeamId
-        );
-        
-        const newTeamId = res?.college_team_id || res?.data?.college_team_id;
-        setJustAddedTeamId(newTeamId);
-        setEditingCollegeTeamId(null);
+      const newTeamId = res?.college_team_id || res?.data?.college_team_id;
+      setJustAddedTeamId(newTeamId);
+      setEditingCollegeTeamId(null);
 
-        // Reload college teams list so newly added team is immediately present
-        const collegeData = await collegeTeamsApi.getCollegeTeams();
-        const list = Array.isArray(collegeData?.data || collegeData) ? (collegeData?.data || collegeData) : [];
-        setCollegeTeams(list);
+      // Reload college teams list so newly added team is immediately present
+      const collegeData = await collegeTeamsApi.getCollegeTeams();
+      const list = Array.isArray(collegeData?.data || collegeData) ? (collegeData?.data || collegeData) : [];
+      setCollegeTeams(list);
 
-        setBuilderSuccess(`College team "${res?.team_name || res?.data?.team_name || customTeamName || 'Varsity'}" confirmed and added with ${selectedPlayers.length} athletes!`);
-        
-        // Auto-switch to "Selected College Teams" tab so user immediately sees their newly added team alongside the older ones!
-        setTimeout(() => {
-          setActiveTab("college-squads");
-        }, 700);
-      }
+      setBuilderSuccess(`College team "${res?.team_name || res?.data?.team_name || customTeamName || 'Varsity'}" confirmed and added with ${selectedPlayers.length} athletes!`);
+
+      // Auto-switch to "Selected College Teams" tab so user immediately sees their newly added team alongside the older ones!
+      setTimeout(() => {
+        setActiveTab("college-squads");
+      }, 700);
     } catch (err) {
       console.error(err);
       setBuilderError(err.message || "Failed to confirm team selection.");
@@ -538,10 +370,10 @@ export default function CollegeTeamBuilder() {
         <div className="nec-page-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: "14px" }}>
           <div>
             <h1 className="nec-page-title" style={{ fontSize: "1.75rem", marginBottom: "4px" }}>
-              College Teams &amp; Department Rosters
+              College Teams
             </h1>
             <p style={{ margin: 0, fontSize: "0.88rem", color: "var(--nec-text-muted, #64748b)" }}>
-              Manage selected college teams, browse department-wise squads, and assemble new teams.
+              Build college teams and manage their rosters by sport.
             </p>
           </div>
           <div style={{ display: "flex", gap: "10px" }}>
@@ -576,16 +408,6 @@ export default function CollegeTeamBuilder() {
           </div>
 
           <div className="nec-ct-stat-card">
-            <div className="nec-ct-stat-icon primary">
-              <Users size={22} />
-            </div>
-            <div>
-              <div className="nec-ct-stat-val">{allTeams.length}</div>
-              <div className="nec-ct-stat-label">Dept-Wise Teams</div>
-            </div>
-          </div>
-
-          <div className="nec-ct-stat-card">
             <div className="nec-ct-stat-icon indigo">
               <Building2 size={22} />
             </div>
@@ -616,16 +438,6 @@ export default function CollegeTeamBuilder() {
             <Trophy size={16} />
             <span>Selected College Teams</span>
             <span className="nec-ct-tab-badge">{collegeTeams.length}</span>
-          </button>
-
-          <button
-            type="button"
-            className={`nec-ct-tab-btn ${activeTab === "dept-teams" ? "active" : ""}`}
-            onClick={() => setActiveTab("dept-teams")}
-          >
-            <Building2 size={16} />
-            <span>Department-Wise Teams</span>
-            <span className="nec-ct-tab-badge">{allTeams.length}</span>
           </button>
 
           <button
@@ -868,410 +680,7 @@ export default function CollegeTeamBuilder() {
         )}
 
         {/* ════════════════════════════════════════════════════════════════════
-            TAB 2: DEPARTMENT-WISE TEAMS WITH SPORTS CATEGORY & FILTERS
-           ════════════════════════════════════════════════════════════════════ */}
-        {activeTab === "dept-teams" && (
-          <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-            {/* Toolbar: Search, Filters & Reset */}
-            <div className="nec-ct-toolbar-card">
-              <div className="nec-ct-toolbar-row">
-                <div className="nec-ct-search-box">
-                  <Search size={16} className="nec-ct-search-icon" />
-                  <input
-                    type="text"
-                    className="nec-ct-search-input"
-                    placeholder="Search by team, sport, category, captain..."
-                    value={teamSearch}
-                    onChange={(e) => {
-                      setTeamSearch(e.target.value);
-                      setTeamCurrentPage(1);
-                    }}
-                  />
-                </div>
-
-                <div className="nec-ct-filter-group">
-                  <select
-                    className="nec-ct-select"
-                    value={filterTournament}
-                    onChange={(e) => {
-                      setFilterTournament(e.target.value);
-                      setTeamCurrentPage(1);
-                    }}
-                    title="Filter by Tournament"
-                  >
-                    <option value="ALL">All Tournaments</option>
-                    {tournaments.map((t) => (
-                      <option key={t.id || t.tournament_id} value={t.id || t.tournament_id}>
-                        {t.name}
-                      </option>
-                    ))}
-                  </select>
-
-                  <select
-                    className="nec-ct-select"
-                    value={filterEvent}
-                    onChange={(e) => {
-                      setFilterEvent(e.target.value);
-                      setTeamCurrentPage(1);
-                    }}
-                    title="Filter by Event"
-                  >
-                    <option value="ALL">All Events</option>
-                    {events
-                      .filter(ev => filterTournament === "ALL" || String(ev.tournament_id) === String(filterTournament))
-                      .map((ev) => (
-                        <option key={ev.event_id || ev.id} value={ev.event_id || ev.id}>
-                          {ev.name || ev.title}
-                        </option>
-                      ))}
-                  </select>
-
-                  <select
-                    className="nec-ct-select"
-                    value={filterScope}
-                    onChange={(e) => {
-                      setFilterScope(e.target.value);
-                      setTeamCurrentPage(1);
-                    }}
-                    title="Filter by Team Scope"
-                  >
-                    <option value="ALL">All Team Scopes</option>
-                    <option value="Inter-Department">Department Teams</option>
-                    <option value="Outer-College">College Teams (Varsity)</option>
-                  </select>
-
-                  <select
-                    className="nec-ct-select"
-                    value={filterDept}
-                    onChange={(e) => {
-                      setFilterDept(e.target.value);
-                      setTeamCurrentPage(1);
-                    }}
-                    title="Filter by Department"
-                  >
-                    <option value="ALL">All Departments</option>
-                    {departments.map((d) => (
-                      <option key={d.id || d.code} value={d.code || d.name}>
-                        {d.code} - {d.name}
-                      </option>
-                    ))}
-                  </select>
-
-                  <select
-                    className="nec-ct-select"
-                    value={filterCategory}
-                    onChange={(e) => {
-                      setFilterCategory(e.target.value);
-                      setTeamCurrentPage(1);
-                    }}
-                    title="Filter by Sports Category"
-                  >
-                    <option value="ALL">All Categories</option>
-                    {availableCategories.map((c) => (
-                      <option key={c} value={c}>
-                        Category: {c}
-                      </option>
-                    ))}
-                  </select>
-
-                  <select
-                    className="nec-ct-select"
-                    value={filterSport}
-                    onChange={(e) => {
-                      setFilterSport(e.target.value);
-                      setTeamCurrentPage(1);
-                    }}
-                    title="Filter by Sport"
-                  >
-                    <option value="ALL">All Sports</option>
-                    {sports.map((s) => (
-                      <option key={s.sport_id || s.id} value={s.sport_id || s.id}>
-                        {s.name} ({s.category || "Open"})
-                      </option>
-                    ))}
-                  </select>
-
-                  <select
-                    className="nec-ct-select"
-                    value={filterStatus}
-                    onChange={(e) => {
-                      setFilterStatus(e.target.value);
-                      setTeamCurrentPage(1);
-                    }}
-                    title="Filter by Status"
-                  >
-                    <option value="ALL">All Statuses</option>
-                    <option value="Approved">Approved</option>
-                    <option value="Pending">Pending</option>
-                    <option value="Disqualified">Disqualified</option>
-                  </select>
-
-                  {(teamSearch || filterTournament !== "ALL" || filterEvent !== "ALL" || filterScope !== "ALL" || filterDept !== "ALL" || filterCategory !== "ALL" || filterSport !== "ALL" || filterStatus !== "ALL") && (
-                    <button
-                      type="button"
-                      className="nec-ct-reset-btn"
-                      onClick={resetTeamFilters}
-                      title="Reset all search and filter conditions"
-                    >
-                      <RotateCcw size={14} />
-                      <span>Reset</span>
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              {/* Active Filter Chips */}
-              {(filterTournament !== "ALL" || filterEvent !== "ALL" || filterScope !== "ALL" || filterDept !== "ALL" || filterCategory !== "ALL" || filterSport !== "ALL" || filterStatus !== "ALL" || teamSearch) && (
-                <div className="nec-ct-active-chips">
-                  <span className="nec-ct-chip-label">Active Filters:</span>
-                  {filterDept !== "ALL" && (
-                    <span className="nec-ct-chip">
-                      Dept: {filterDept}
-                      <button type="button" className="nec-ct-chip-remove" onClick={() => setFilterDept("ALL")}>
-                        <X size={12} />
-                      </button>
-                    </span>
-                  )}
-                  {filterCategory !== "ALL" && (
-                    <span className="nec-ct-chip">
-                      Category: {filterCategory}
-                      <button type="button" className="nec-ct-chip-remove" onClick={() => setFilterCategory("ALL")}>
-                        <X size={12} />
-                      </button>
-                    </span>
-                  )}
-                  {filterSport !== "ALL" && (
-                    <span className="nec-ct-chip">
-                      Sport: {sportsMap[filterSport]?.name || filterSport}
-                      <button type="button" className="nec-ct-chip-remove" onClick={() => setFilterSport("ALL")}>
-                        <X size={12} />
-                      </button>
-                    </span>
-                  )}
-                  {filterStatus !== "ALL" && (
-                    <span className="nec-ct-chip">
-                      Status: {filterStatus}
-                      <button type="button" className="nec-ct-chip-remove" onClick={() => setFilterStatus("ALL")}>
-                        <X size={12} />
-                      </button>
-                    </span>
-                  )}
-                  {teamSearch && (
-                    <span className="nec-ct-chip">
-                      Query: "{teamSearch}"
-                      <button type="button" className="nec-ct-chip-remove" onClick={() => setTeamSearch("")}>
-                        <X size={12} />
-                      </button>
-                    </span>
-                  )}
-                </div>
-              )}
-            </div>
-
-            {/* Department Teams Table */}
-            {filteredTeams.length === 0 ? (
-              <div className="nec-card" style={{ padding: "40px 20px" }}>
-                <EmptyState
-                  title="No Department Teams Found"
-                  message="No teams match your selected department, sports category, or search filters."
-                />
-              </div>
-            ) : (
-              <div className="nec-card" style={{ padding: 0, overflow: "hidden" }}>
-                <div className="nec-table-responsive-wrapper">
-                  <table className="nec-table">
-                    <thead>
-                      <tr>
-                        <th style={{ width: "130px" }}>Department</th>
-                        <th>Team Name</th>
-                        <th style={{ width: "150px" }}>Sport</th>
-                        <th style={{ width: "150px" }}>Sports Category</th>
-                        <th style={{ width: "170px" }}>Team Captain</th>
-                        <th style={{ width: "110px", textAlign: "center" }}>Squad Size</th>
-                        <th style={{ width: "120px" }}>Status</th>
-                        <th style={{ width: "130px", textAlign: "right" }}>Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {paginatedTeams.map((team) => {
-                        const sportObj = sportsMap[team.sportId || team.sport_id];
-                        const cat = team.sportCategory || sportObj?.category || "Open";
-                        const sportType = team.sportType || sportObj?.sport_type;
-                        const isApproved = (team.status || "Approved").toLowerCase() === "approved";
-                        const isDisqualified = (team.status || "").toLowerCase() === "disqualified";
-
-                        return (
-                          <tr key={team.team_id || team.id}>
-                            <td>
-                              <span className="nec-dept-pill">
-                                {team.deptCode || "NEC"}
-                              </span>
-                              <div style={{ fontSize: "0.75rem", color: "var(--nec-text-muted, #64748b)", marginTop: "2px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "120px" }}>
-                                {team.deptName || team.department || "Engineering"}
-                              </div>
-                            </td>
-
-                            <td>
-                              <strong style={{ fontSize: "0.94rem", color: "var(--nec-text-main, #0f172a)" }}>
-                                {team.name}
-                              </strong>
-                              {team.tournamentName && (
-                                <div style={{ fontSize: "0.76rem", color: "var(--nec-text-muted, #64748b)", marginTop: "2px" }}>
-                                  🏆 {team.tournamentName}
-                                </div>
-                              )}
-                            </td>
-
-                            <td>
-                              <div style={{ fontWeight: 600, color: "var(--nec-text-main, #0f172a)" }}>
-                                {team.sportName || sportObj?.name || "Sport"}
-                              </div>
-                            </td>
-
-                            <td>
-                              {renderCategoryBadge(cat, sportType)}
-                            </td>
-
-                            <td>
-                              {team.captainName ? (
-                                <div>
-                                  <div style={{ fontWeight: 600, color: "var(--nec-primary, #0056b3)", fontSize: "0.88rem" }}>
-                                    {team.captainName}
-                                  </div>
-                                  <div style={{ fontSize: "0.76rem", color: "var(--nec-text-muted, #64748b)" }}>
-                                    {team.captainRoll || "N/A"}
-                                  </div>
-                                </div>
-                              ) : (
-                                <span style={{ fontStyle: "italic", color: "var(--nec-text-muted, #94a3b8)", fontSize: "0.84rem" }}>
-                                  Unassigned
-                                </span>
-                              )}
-                            </td>
-
-                            <td style={{ textAlign: "center" }}>
-                              <span style={{
-                                display: "inline-block",
-                                padding: "2px 8px",
-                                borderRadius: "12px",
-                                fontSize: "0.8rem",
-                                fontWeight: 600,
-                                background: "rgba(100, 116, 139, 0.1)",
-                                color: "var(--nec-text-main, #334155)"
-                              }}>
-                                {team.memberCount || 0} Players
-                              </span>
-                            </td>
-
-                            <td>
-                              <Badge status={isApproved ? "success" : isDisqualified ? "danger" : "warning"}>
-                                {team.status || "Approved"}
-                              </Badge>
-                            </td>
-
-                            <td style={{ textAlign: "right" }}>
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                icon={Eye}
-                                onClick={() => handleViewRoster(team)}
-                                title="View registered player roster"
-                              >
-                                Roster
-                              </Button>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-
-                {/* Pagination Controls */}
-                <div className="nec-ct-pagination-bar">
-                  <div className="nec-ct-page-size-selector">
-                    <span>Show</span>
-                    <select
-                      className="nec-ct-page-size-select"
-                      value={teamPageSize}
-                      onChange={(e) => {
-                        setTeamPageSize(Number(e.target.value));
-                        setTeamCurrentPage(1);
-                      }}
-                    >
-                      <option value={5}>5</option>
-                      <option value={8}>8</option>
-                      <option value={12}>12</option>
-                      <option value={20}>20</option>
-                    </select>
-                    <span>per page • Showing {Math.min((teamCurrentPage - 1) * teamPageSize + 1, filteredTeams.length)} - {Math.min(teamCurrentPage * teamPageSize, filteredTeams.length)} of {filteredTeams.length} teams</span>
-                  </div>
-
-                  <div className="nec-ct-pagination-controls">
-                    <button
-                      type="button"
-                      className="nec-ct-page-btn"
-                      disabled={teamCurrentPage <= 1}
-                      onClick={() => setTeamCurrentPage(1)}
-                      title="First Page"
-                    >
-                      <ChevronsLeft size={16} />
-                    </button>
-                    <button
-                      type="button"
-                      className="nec-ct-page-btn"
-                      disabled={teamCurrentPage <= 1}
-                      onClick={() => setTeamCurrentPage((p) => Math.max(1, p - 1))}
-                      title="Previous Page"
-                    >
-                      <ChevronLeft size={16} />
-                    </button>
-
-                    {Array.from({ length: totalTeamPages }, (_, i) => i + 1)
-                      .filter((p) => p === 1 || p === totalTeamPages || Math.abs(p - teamCurrentPage) <= 2)
-                      .map((p, idx, arr) => {
-                        const showEllipsisBefore = idx > 0 && p - arr[idx - 1] > 1;
-                        return (
-                          <React.Fragment key={p}>
-                            {showEllipsisBefore && <span style={{ padding: "0 4px", color: "#94a3b8" }}>…</span>}
-                            <button
-                              type="button"
-                              className={`nec-ct-page-btn ${p === teamCurrentPage ? "active" : ""}`}
-                              onClick={() => setTeamCurrentPage(p)}
-                            >
-                              {p}
-                            </button>
-                          </React.Fragment>
-                        );
-                      })}
-
-                    <button
-                      type="button"
-                      className="nec-ct-page-btn"
-                      disabled={teamCurrentPage >= totalTeamPages}
-                      onClick={() => setTeamCurrentPage((p) => Math.min(totalTeamPages, p + 1))}
-                      title="Next Page"
-                    >
-                      <ChevronRight size={16} />
-                    </button>
-                    <button
-                      type="button"
-                      className="nec-ct-page-btn"
-                      disabled={teamCurrentPage >= totalTeamPages}
-                      onClick={() => setTeamCurrentPage(totalTeamPages)}
-                      title="Last Page"
-                    >
-                      <ChevronsRight size={16} />
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* ════════════════════════════════════════════════════════════════════
-            TAB 3: ADD NEW COLLEGE TEAM (BUILDER)
+            TAB 2: ADD NEW COLLEGE TEAM (BUILDER)
            ════════════════════════════════════════════════════════════════════ */}
         {activeTab === "builder" && (
           <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
@@ -1292,128 +701,7 @@ export default function CollegeTeamBuilder() {
             {/* Sport & Team Name Setup Card */}
             <div className="nec-card" style={{ padding: "20px 24px" }}>
               <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-                {/* 1. Tournament and Event Selection */}
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: "14px" }}>
-                  <div>
-                    <label style={{ display: "block", fontWeight: 600, fontSize: "0.88rem", marginBottom: "6px", color: "var(--nec-text-main, #0f172a)" }}>
-                      Tournament Context:
-                    </label>
-                    <select
-                      className="nec-ct-select"
-                      style={{ width: "100%" }}
-                      value={builderTournamentId}
-                      onChange={(e) => {
-                        setBuilderTournamentId(e.target.value);
-                        setBuilderEventId("");
-                      }}
-                    >
-                      <option value="">-- Institutional / General Varsity --</option>
-                      {tournaments.map((t) => (
-                        <option key={t.tournament_id || t.id} value={t.tournament_id || t.id}>
-                          {t.name || t.tournament_name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label style={{ display: "block", fontWeight: 600, fontSize: "0.88rem", marginBottom: "6px", color: "var(--nec-text-main, #0f172a)" }}>
-                      Specific Event:
-                    </label>
-                    <select
-                      className="nec-ct-select"
-                      style={{ width: "100%" }}
-                      value={builderEventId}
-                      onChange={(e) => {
-                        const evId = e.target.value;
-                        setBuilderEventId(evId);
-                        const ev = events.find((x) => String(x.event_id || x.id) === String(evId));
-                        if (ev && (ev.sport_id || ev.sportId)) {
-                          handleSportSelect(String(ev.sport_id || ev.sportId));
-                        }
-                      }}
-                    >
-                      <option value="">-- Direct Discipline Selection --</option>
-                      {events
-                        .filter((ev) => !builderTournamentId || String(ev.tournament_id || ev.tournamentId) === String(builderTournamentId))
-                        .map((ev) => (
-                          <option key={ev.event_id || ev.id} value={ev.event_id || ev.id}>
-                            {ev.name || ev.event_name} ({ev.gender_category || ev.category || "Open"})
-                          </option>
-                        ))}
-                    </select>
-                  </div>
-                </div>
-
-                {/* 2. Team Scope Selector */}
-                <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "14px", paddingTop: "4px" }}>
-                  <label style={{ fontWeight: 600, fontSize: "0.92rem", minWidth: "180px", color: "var(--nec-text-main, #0f172a)" }}>
-                    Team Scope:
-                  </label>
-                  <div style={{ display: "flex", gap: "16px", alignItems: "center" }}>
-                    <label style={{ display: "flex", alignItems: "center", gap: "6px", cursor: "pointer", fontSize: "0.88rem" }}>
-                      <input
-                        type="radio"
-                        name="builderScope"
-                        value="College"
-                        checked={builderScope === "College"}
-                        onChange={() => {
-                          setBuilderScope("College");
-                          if (selectedSportId && sportsMap[selectedSportId]) {
-                            setCustomTeamName(`NEC ${sportsMap[selectedSportId].name} Varsity`);
-                          }
-                        }}
-                      />
-                      <span><strong>Selected College Team</strong> (Multi-dept external varsity)</span>
-                    </label>
-                    <label style={{ display: "flex", alignItems: "center", gap: "6px", cursor: "pointer", fontSize: "0.88rem" }}>
-                      <input
-                        type="radio"
-                        name="builderScope"
-                        value="Department"
-                        checked={builderScope === "Department"}
-                        onChange={() => {
-                          setBuilderScope("Department");
-                          if (selectedSportId && sportsMap[selectedSportId]) {
-                            setCustomTeamName(`${sportsMap[selectedSportId].name} Squad`);
-                          }
-                        }}
-                      />
-                      <span><strong>Department Team</strong> (Intramural squad)</span>
-                    </label>
-                  </div>
-                </div>
-
-                {/* 3. Department (if Department Scope) */}
-                {builderScope === "Department" && (
-                  <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "14px" }}>
-                    <label style={{ fontWeight: 600, fontSize: "0.92rem", minWidth: "180px", color: "var(--nec-text-main, #0f172a)" }}>
-                      Department <span style={{ color: "#ef4444" }}>*</span>:
-                    </label>
-                    <select
-                      className="nec-ct-select"
-                      style={{ minWidth: "320px", flex: "1 1 280px" }}
-                      value={builderDeptId}
-                      onChange={(e) => {
-                        const dId = e.target.value;
-                        setBuilderDeptId(dId);
-                        const dObj = departments.find((d) => String(d.id || d.department_id) === String(dId));
-                        if (dObj && selectedSportId && sportsMap[selectedSportId]) {
-                          setCustomTeamName(`${dObj.code} ${sportsMap[selectedSportId].name} Squad`);
-                        }
-                      }}
-                    >
-                      <option value="">-- Choose Department --</option>
-                      {departments.map((d) => (
-                        <option key={d.id || d.department_id} value={d.id || d.department_id}>
-                          {d.code} - {d.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-
-                {/* 4. Sport Discipline Selection */}
+                {/* Sport discipline */}
                 <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "14px" }}>
                   <label style={{ fontWeight: 600, fontSize: "0.92rem", minWidth: "180px", color: "var(--nec-text-main, #0f172a)" }}>
                     Select Sport Discipline:
@@ -1440,23 +728,20 @@ export default function CollegeTeamBuilder() {
                   )}
                 </div>
 
-                {/* 5. Team Name */}
+                {/* Team name */}
                 {selectedSportId && (
                   <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "14px" }}>
                     <label style={{ fontWeight: 600, fontSize: "0.92rem", minWidth: "180px", color: "var(--nec-text-main, #0f172a)" }}>
-                      {builderScope === "Department" ? "Department Team Name:" : "College Team Name:"}
+                      College Team Name:
                     </label>
                     <input
                       type="text"
                       className="nec-ct-search-input"
                       style={{ paddingLeft: "14px", flex: "1 1 320px" }}
-                      placeholder={builderScope === "Department" ? "e.g. CSE Basketball Squad" : "e.g. NEC Cricket Varsity Team A"}
+                      placeholder="e.g. NEC Cricket Varsity Team A"
                       value={customTeamName}
                       onChange={(e) => setCustomTeamName(e.target.value)}
                     />
-                    <span style={{ fontSize: "0.8rem", color: "var(--nec-text-muted, #64748b)" }}>
-                      {builderScope === "Department" ? "(Intramural team linked to department and event)" : "(Cross-department varsity representation)"}
-                    </span>
                   </div>
                 )}
               </div>

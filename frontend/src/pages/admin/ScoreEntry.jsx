@@ -1,5 +1,8 @@
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useCallback, useMemo } from "react";
 import { useAuth } from "../../context/AuthContext";
+import InterCollegeResultForm from "./InterCollegeResultForm";
+import CompetitionWorkspace from "./CompetitionWorkspace";
+import { formatScope } from "../../utils/scopeLabels";
 import { matchesApi } from "../../services/api/apiServices";
 import { useToast } from "../../context/ToastContext";
 import { useAutoRefresh } from "../../hooks/useAutoRefresh";
@@ -11,6 +14,7 @@ import EmptyState from "../../components/common/EmptyState";
 import SkeletonLoader from "../../components/common/SkeletonLoader";
 import "../../components/scoring/Scoreboard.css";
 import "./ScoreManagement.css";
+import "./AdminPortal.css";
 import {
   RefreshCw,
   Activity,
@@ -35,7 +39,10 @@ export default function ScoreEntry({ onNavigate }) {
   const { currentUser } = useAuth();
 
   // ── Top Level View Tabs ──────────────────────────────────────────────────
-  const [activeTab, setActiveTab] = useState("scoreboard"); // "scoreboard" | "results" | "fixtures"
+  const [scope, setScope] = useState(() => sessionStorage.getItem("nec_score_scope") || "Intramural");
+  const [recordingInterResult, setRecordingInterResult] = useState(false);
+  const [selectedCompetition, setSelectedCompetition] = useState(null);
+  const [activeTab, setActiveTab] = useState(() => scope === "Inter-Collegiate" ? "results" : "scoreboard"); // "scoreboard" | "results" | "fixtures"
 
   // ── Dropdown Filter States ───────────────────────────────────────────────
   const [filterTournament, setFilterTournament] = useState("ALL");
@@ -59,7 +66,7 @@ export default function ScoreEntry({ onNavigate }) {
     { interval: 15000 }
   );
 
-  const safeMatches = useMemo(() => (Array.isArray(allMatches) ? allMatches : []), [allMatches]);
+  const safeMatches = useMemo(() => (Array.isArray(allMatches) ? allMatches.filter(match => formatScope(match.scope || match.tournament_scope) === formatScope(scope)) : []), [allMatches, scope]);
 
   // Distinct lists for dropdown filters
   const allTournamentsList = useMemo(() => {
@@ -67,8 +74,8 @@ export default function ScoreEntry({ onNavigate }) {
   }, [safeMatches]);
 
   const allEventsList = useMemo(() => {
-    return [...new Set(safeMatches.map((m) => m.eventName || m.event_name).filter(Boolean))].sort();
-  }, [safeMatches]);
+    return [...new Set(safeMatches.filter(m => (m.tournamentName || m.tournament_name) === filterTournament).map((m) => m.eventName || m.event_name).filter(Boolean))].sort();
+  }, [safeMatches, filterTournament]);
 
   const allSportsList = useMemo(() => {
     return [...new Set(safeMatches.map((m) => m.sport || m.sport_name).filter(Boolean))].sort();
@@ -232,6 +239,10 @@ export default function ScoreEntry({ onNavigate }) {
 
   const handleOpenScoreSheet = (m) => {
     if (m.status !== "Ongoing" && currentUser?.role !== "Admin") return;
+    if (m.schedule_type === "Competition" || m.is_competition) {
+      setSelectedCompetition(m);
+      return;
+    }
     sessionStorage.setItem("nec_sports_selected_match_id", m.id);
     sessionStorage.setItem("nec_sports_selected_match", JSON.stringify(m));
     if (onNavigate) {
@@ -244,6 +255,7 @@ export default function ScoreEntry({ onNavigate }) {
 
   const handleStartMatchDirectly = async (e, m) => {
     e.stopPropagation();
+    if (m.schedule_type === "Competition" || m.is_competition) { setSelectedCompetition(m); return; }
     try {
       await matchesApi.updateScore(
         m.id,
@@ -262,11 +274,17 @@ export default function ScoreEntry({ onNavigate }) {
   };
 
   /* ── Loading Skeleton ─────────────────────────────────────────────────── */
-  if (loading && safeMatches.length === 0) {
+  if (selectedCompetition) {
+    return <CompetitionWorkspace tournamentId={selectedCompetition.tournament_id || selectedCompetition.tournamentId}
+      defaultEventId={selectedCompetition.event_id || selectedCompetition.eventId}
+      onClose={() => { setSelectedCompetition(null); refetch(); }} />;
+  }
+
+  if (loading && !allMatches?.length) {
     return (
       <div className="nec-portal-page">
         <div className="nec-page-header">
-          <h2 className="nec-page-title">Sports Score Board &amp; Fixtures</h2>
+          <h2 className="nec-page-title">Score Entry &amp; Fixtures</h2>
         </div>
         <SkeletonLoader rows={6} />
       </div>
@@ -307,6 +325,7 @@ export default function ScoreEntry({ onNavigate }) {
         </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+          {scope === "Inter-Collegiate" && <Button variant="primary" size="sm" onClick={() => setRecordingInterResult(true)}>Record Host Match Result</Button>}
           <Button variant="outline" size="sm" icon={RefreshCw} onClick={refetch}>
             Refresh
           </Button>
@@ -314,6 +333,21 @@ export default function ScoreEntry({ onNavigate }) {
       </div>
 
       {/* ── Main Navigation Tabs ────────────────────────────────────────── */}
+      <div className="nec-sports-workflow-tabs" role="group" aria-label="Competition scope">
+        {["Intramural", "Inter-Collegiate"].map(value => (
+          <Button key={value} variant={scope === value ? "primary" : "outline"} aria-pressed={scope === value}
+            onClick={() => {
+              setScope(value);
+              sessionStorage.setItem("nec_score_scope", value);
+              handleResetFilters();
+              setActiveTab(value === "Inter-Collegiate" ? "results" : "scoreboard");
+            }}>{formatScope(value)}</Button>
+        ))}
+      </div>
+      {recordingInterResult && (
+        <InterCollegeResultForm onClose={() => setRecordingInterResult(false)}
+          onSaved={() => { setRecordingInterResult(false); handleResetFilters(); setActiveTab("results"); refetch(); }} />
+      )}
       <div role="tablist" aria-label="Score board navigation" style={{ display: "flex", gap: "8px", flexWrap: "wrap", margin: "14px 0 16px 0" }}>
         <Button
           variant={activeTab === "scoreboard" ? "primary" : "outline"}
@@ -323,7 +357,7 @@ export default function ScoreEntry({ onNavigate }) {
           icon={Activity}
           onClick={() => setActiveTab("scoreboard")}
         >
-          Live &amp; Active Scoreboard ({liveMatchesCount} Live)
+          Active matches ({liveMatchesCount} Live)
         </Button>
         <Button
           variant={activeTab === "results" ? "primary" : "outline"}
@@ -333,7 +367,7 @@ export default function ScoreEntry({ onNavigate }) {
           icon={Trophy}
           onClick={() => setActiveTab("results")}
         >
-          Match Results ({completedMatchesCount})
+          Results ({completedMatchesCount})
         </Button>
         <Button
           variant={activeTab === "fixtures" ? "primary" : "outline"}
@@ -343,7 +377,7 @@ export default function ScoreEntry({ onNavigate }) {
           icon={Calendar}
           onClick={() => setActiveTab("fixtures")}
         >
-          Team Fixtures ({safeMatches.length})
+          All matches ({safeMatches.length})
         </Button>
       </div>
 
@@ -361,7 +395,7 @@ export default function ScoreEntry({ onNavigate }) {
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
           <div style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "0.85rem", fontWeight: 700, color: "var(--nec-text-main, #1e293b)" }}>
             <Filter size={15} color="var(--nec-navy, #1e3a8a)" />
-            <span>Dropdown Filters</span>
+            <span>Filter matches</span>
             <span style={{ fontSize: "0.75rem", fontWeight: 600, color: "var(--nec-text-muted, #64748b)", background: "var(--nec-surface, #ffffff)", padding: "2px 8px", borderRadius: "10px", border: "1px solid var(--nec-border, #e2e8f0)" }}>
               {activeTab === "scoreboard"
                 ? `${scoreboardMatches.length} match${scoreboardMatches.length === 1 ? "" : "es"}`
@@ -386,7 +420,7 @@ export default function ScoreEntry({ onNavigate }) {
 
         <div style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 170px), 1fr))",
           gap: "10px"
         }}>
           {/* Tournament Filter Dropdown */}
@@ -396,7 +430,7 @@ export default function ScoreEntry({ onNavigate }) {
             </label>
             <select
               value={filterTournament}
-              onChange={(e) => setFilterTournament(e.target.value)}
+              onChange={event => { setFilterTournament(event.target.value); setFilterEvent("ALL"); }}
               className="nec-form-input"
               style={{ width: "100%", padding: "7px 10px", fontSize: "0.825rem", borderRadius: "6px" }}
             >
@@ -414,11 +448,12 @@ export default function ScoreEntry({ onNavigate }) {
             </label>
             <select
               value={filterEvent}
+              disabled={filterTournament === "ALL"}
               onChange={(e) => setFilterEvent(e.target.value)}
               className="nec-form-input"
               style={{ width: "100%", padding: "7px 10px", fontSize: "0.825rem", borderRadius: "6px" }}
             >
-              <option value="ALL">All Events ({allEventsList.length})</option>
+              <option value="ALL">{filterTournament === "ALL" ? "Select a tournament first" : "All events"}</option>
               {allEventsList.map((ev) => (
                 <option key={ev} value={ev}>{ev}</option>
               ))}
@@ -610,7 +645,7 @@ export default function ScoreEntry({ onNavigate }) {
                   const isMatchLive = m.status === "Ongoing" || m.status === "Live";
                   return (
                     <div
-                      key={m.id || m.match_id}
+                      key={m.unified_id || m.id || m.match_id}
                       className="nec-ssb-card"
                       onClick={() => handleOpenScoreSheet(m)}
                       role="button"
@@ -738,6 +773,15 @@ export default function ScoreEntry({ onNavigate }) {
               gap: "16px"
             }}>
               {resultsMatches.map((m) => {
+                if (m.schedule_type === "Competition") {
+                  return (
+                    <Card key={m.unified_id} style={{ padding: 16 }}>
+                      <strong>{m.title || m.eventName}</strong>
+                      <p>{m.tournamentName} ? {m.score_display}</p>
+                      <Button variant="outline" size="sm" onClick={() => handleOpenScoreSheet(m)}>Open Event Results</Button>
+                    </Card>
+                  );
+                }
                 const winner = getWinnerTeam(m);
                 const isWinnerA = winner && winner === m.teamA;
                 const isWinnerB = winner && winner === m.teamB;
@@ -838,6 +882,8 @@ export default function ScoreEntry({ onNavigate }) {
                         {winner ? `🏆 Winner: ${winner}` : "Match Summary"}: {m.detailScore}
                       </div>
                     )}
+
+                    <Button variant="outline" size="sm" onClick={() => handleOpenScoreSheet(m)}>Open Score Sheet</Button>
 
                     {/* Footer Info */}
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "0.78rem", color: "var(--nec-text-muted, #64748b)", marginTop: "2px" }}>

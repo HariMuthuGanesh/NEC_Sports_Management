@@ -420,6 +420,7 @@ export const matchesApi = {
     return apiFetch(`/matches${qs ? `?${qs}` : ''}`);
   },
   createMatch: (matchData) => apiFetch("/matches", "POST", matchData),
+  recordInterCollegeResult: (data) => apiFetch("/matches/inter-college-results", "POST", data),
   scheduleMatch: (matchData) => apiFetch("/matches", "POST", matchData),
   generateBracket: (data) => apiFetch("/matches/generate-bracket", "POST", data),
   updateMatchStatus: (matchId, status) => apiFetch(`/matches/${matchId}/status`, "PATCH", { status }),
@@ -669,13 +670,13 @@ export const appointmentsApi = {
         .filter(([, v]) => v !== undefined && v !== null && v !== "" && v !== "ALL")
         .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
         .join('&') : '';
-    return apiFetch(`/appointments${qs ? `?${qs}` : ''}`);
+    return apiFetchFull(`/appointments${qs ? `?${qs}` : ''}`);
   },
   getAppointmentById: (id) => apiFetch(`/appointments/${id}`),
   createAppointment: (data) => apiFetch('/appointments', 'POST', data),
   updateAppointment: (id, data) => apiFetch(`/appointments/${id}`, 'PUT', data),
   revokeAppointment: (id, reason) => apiFetch(`/appointments/${id}/revoke`, 'PATCH', { reason }),
   deleteAppointment: (id) => apiFetch(`/appointments/${id}`, 'DELETE'),
-  getAppointmentsMetadata: () => apiFetch('/appointments/meta')
+  getAppointmentsMetadata: () => apiFetchFull('/appointments/meta')
 };
 

@@ -37,8 +37,11 @@ export const getAllAppointments = async ({
   }
 
   if (gender && gender !== 'ALL') {
-    conditions.push('(a.position_category = ? OR a.gender = ? OR a.appointment_role LIKE ?)');
-    params.push(gender, gender, `%${gender}%`);
+    conditions.push(`COALESCE(a.position_category, a.gender, CASE
+      WHEN LOWER(a.appointment_role) REGEXP '(^|[^a-z])(women|female)([^a-z]|$)' THEN 'Female'
+      WHEN LOWER(a.appointment_role) REGEXP '(^|[^a-z])(men|male)([^a-z]|$)' THEN 'Male'
+    END) = ?`);
+    params.push(gender);
   }
 
   if (status && status !== 'ALL') {

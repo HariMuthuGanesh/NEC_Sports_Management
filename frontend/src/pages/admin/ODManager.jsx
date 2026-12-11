@@ -7,8 +7,8 @@ import Table from "../../components/common/Table";
 import ErrorState from "../../components/common/ErrorState";
 import OfficialOdManager from "../../components/od/OfficialOdManager";
 import {
-  FileText, CheckCircle2, XCircle, Clock, Filter,
-  Download, AlertCircle, ChevronDown, FileCheck, Layers
+  FileText, CheckCircle2, XCircle, Clock,
+  Download, AlertCircle, FileCheck, Layers
 } from "lucide-react";
 import "./AdminPortal.css";
 
@@ -191,7 +191,9 @@ export default function ODManager() {
   const [loading, setLoading]       = useState(true);
   const [error, setError]           = useState(null);
   const [statusFilter, setStatusFilter] = useState("Pending");
-  const [showFilterMenu, setShowFilterMenu] = useState(false);
+  const [tournamentFilter, setTournamentFilter] = useState("");
+  const [eventFilter, setEventFilter] = useState("");
+  const [eventOptions, setEventOptions] = useState([]);
   const [approvalEvent, setApprovalEvent] = useState("");
   const [approvalTarget, setApprovalTarget] = useState(null);
   const [tournamentEvents, setTournamentEvents] = useState([]);
@@ -213,6 +215,15 @@ export default function ODManager() {
   }, []);
 
   useEffect(() => { loadOd(); }, [loadOd]);
+
+  useEffect(() => {
+    if (!tournamentFilter) return;
+    let active = true;
+    tournamentsApi.getTournamentEvents(tournamentFilter)
+      .then(rows => { if (active) setEventOptions(Array.isArray(rows) ? rows : []); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [tournamentFilter]);
 
   const notify = (msg, isError = false) => {
     setActionMsg({ text: msg, isError });
@@ -269,16 +280,17 @@ export default function ODManager() {
     }
   };
 
-  // Live summary counts from all database records
-  const pendingCount  = useMemo(() => odList.filter(o => o.approval_status === "Pending").length, [odList]);
-  const approvedCount = useMemo(() => odList.filter(o => o.approval_status === "Approved").length, [odList]);
-  const rejectedCount = useMemo(() => odList.filter(o => o.approval_status === "Rejected").length, [odList]);
-
-  // Filtered rows for current view
-  const displayedOdList = useMemo(() => {
-    if (statusFilter === "ALL") return odList;
-    return odList.filter(o => o.approval_status === statusFilter);
-  }, [odList, statusFilter]);
+  const tournamentOptions = [...new Map(odList.map(row => [String(row.tournament_id), row.tournament_name])).entries()];
+  const filteredRequests = useMemo(() => odList.filter(row =>
+    (!tournamentFilter || String(row.tournament_id) === tournamentFilter) &&
+    (!eventFilter || String(row.event_id || "") === eventFilter)
+  ), [odList, tournamentFilter, eventFilter]);
+  const displayedOdList = filteredRequests.filter(row => statusFilter === row.approval_status);
+  const scopedEvents = [...new Map([
+    ...odList.filter(row => tournamentFilter === String(row.tournament_id) && row.event_id)
+      .map(row => [String(row.event_id), row.event_name]),
+    ...eventOptions.map(row => [String(row.event_id || row.id), row.name || row.event_name])
+  ]).entries()];
 
   const columns = [
     {
@@ -414,34 +426,6 @@ export default function ODManager() {
         <div>
           <h1 className="nec-page-title" style={{ fontSize: "1.75rem", margin: 0 }}>On Duty Requests</h1>
         </div>
-        {/* Status Filter */}
-        <div style={{ position: "relative" }}>
-          <Button
-            variant={statusFilter !== "ALL" ? "primary" : "outline"}
-            icon={Filter}
-            onClick={() => setShowFilterMenu(v => !v)}
-          >
-            {statusFilter === "ALL" ? "All Requests" : statusFilter}
-            <ChevronDown size={14} style={{ marginLeft: 4 }} />
-          </Button>
-          {showFilterMenu && (
-            <div style={{
-              position: "absolute", top: "100%", right: 0, marginTop: "6px",
-              background: "var(--nec-surface, #fff)", border: "1px solid var(--nec-border, #e2e8f0)",
-              borderRadius: "8px", boxShadow: "0 8px 24px rgba(0,0,0,0.12)",
-              zIndex: 50, minWidth: "160px", padding: "6px"
-            }}>
-              {["ALL", "Pending", "Approved", "Rejected"].map(s => (
-                <button key={s} type="button"
-                  style={{ display: "block", width: "100%", textAlign: "left", padding: "8px 12px", borderRadius: "4px", background: statusFilter === s ? "var(--nec-surface-raised, #f1f5f9)" : "transparent", fontWeight: statusFilter === s ? "600" : "400", border: "none", cursor: "pointer", fontSize: "0.85rem" }}
-                  onClick={() => { setStatusFilter(s); setShowFilterMenu(false); }}
-                >
-                  {s === "ALL" ? "All Requests" : s}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
       </div>
 
       {/* Primary Tab Switcher */}
@@ -451,14 +435,14 @@ export default function ODManager() {
           icon={Layers}
           onClick={() => setActiveMainTab("requests")}
         >
-          Student OD Requests ({statusFilter === "ALL" ? odList.length : `${displayedOdList.length}/${odList.length}`})
+          Student OD Requests
         </Button>
         <Button
           variant={activeMainTab === "signed_letters" ? "primary" : "ghost"}
           icon={FileCheck}
           onClick={() => setActiveMainTab("signed_letters")}
         >
-          Official OD Records
+          Signed OD Letters
         </Button>
       </div>
 
@@ -466,43 +450,30 @@ export default function ODManager() {
         <OfficialOdManager />
       ) : (
         <>
-          {/* Summary Stat Cards */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "12px", marginBottom: "20px" }}>
-        {[
-          { label: "Pending",  count: pendingCount,  color: "#f59e0b", bg: "#fffbeb", border: "#fde68a" },
-          { label: "Approved", count: approvedCount, color: "#10b981", bg: "#ecfdf5", border: "#a7f3d0" },
-          { label: "Rejected", count: rejectedCount, color: "#ef4444", bg: "#fef2f2", border: "#fecaca" }
-        ].map(card => {
-          const isSelected = statusFilter === card.label;
-          return (
-            <div
-              key={card.label}
-              onClick={() => setStatusFilter(isSelected ? "ALL" : card.label)}
-              title={`Click to filter by ${card.label}`}
-              style={{
-                background: card.bg,
-                border: isSelected ? `2px solid ${card.color}` : `1px solid ${card.border}`,
-                borderRadius: "10px",
-                padding: "16px 20px",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                cursor: "pointer",
-                boxShadow: isSelected ? "0 4px 12px rgba(0,0,0,0.08)" : "none",
-                transition: "all 0.15s ease"
-              }}
-            >
-              <div>
-                <div style={{ fontSize: "0.78rem", fontWeight: 600, color: card.color, textTransform: "uppercase", letterSpacing: "0.05em" }}>{card.label}</div>
-                <div style={{ fontSize: "2rem", fontWeight: 800, color: card.color, lineHeight: 1.1 }}>{card.count}</div>
-              </div>
-              <FileText size={28} color={card.color} opacity={isSelected ? 0.7 : 0.35} />
-            </div>
-          );
-        })}
-      </div>
-
-      {/* Action feedback */}
+          <div className="nec-sports-workflow-filters">
+            <label>Tournament
+              <select className="nec-form-input" aria-label="Tournament" value={tournamentFilter}
+                onChange={event => { setTournamentFilter(event.target.value); setEventFilter(""); setEventOptions([]); }}>
+                <option value="">All tournaments</option>
+                {tournamentOptions.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+              </select>
+            </label>
+            <label>Event
+              <select className="nec-form-input" aria-label="Event" value={eventFilter} disabled={!tournamentFilter}
+                onChange={event => setEventFilter(event.target.value)}>
+                <option value="">{tournamentFilter ? "All events" : "Select a tournament first"}</option>
+                {scopedEvents.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+              </select>
+            </label>
+          </div>
+          <div className="nec-sports-workflow-tabs" role="group" aria-label="OD request status">
+            {[["Pending", "Pending review"], ["Approved", "Approved records"], ["Rejected", "Rejected"]].map(([value, label]) => (
+              <Button key={value} variant={statusFilter === value ? "primary" : "outline"} aria-pressed={statusFilter === value}
+                size="sm" onClick={() => setStatusFilter(value)}>
+                {label} ({filteredRequests.filter(row => row.approval_status === value).length})
+              </Button>
+            ))}
+          </div>
       {actionMsg && (
         <div style={{
           display: "flex", alignItems: "center", gap: "8px",
@@ -528,9 +499,7 @@ export default function ODManager() {
           loading={loading}
           searchPlaceholder="Search by student name, register number..."
           emptyMessage={
-            statusFilter === "ALL"
-              ? "No OD requests found."
-              : `No ${statusFilter.toLowerCase()} OD requests found.`
+            `No ${statusFilter.toLowerCase()} requests match these filters.`
           }
         />
       )}

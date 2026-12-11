@@ -403,3 +403,91 @@
 
 .nec-appointment-filters h2 { font-size: 1rem; margin: 0 0 12px; }
 .nec-appointment-filters .nec-app-filter-row { row-gap: 10px; }
+
+.nec-appointment-filters .nec-app-filter-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr));
+  align-items: end;
+}
+.nec-appointment-filters .nec-app-search-box { grid-column: 1 / -1; }
+.nec-app-filter-field { display: grid; gap: 5px; min-width: 0; font-size: .8rem; font-weight: 650; }
+.nec-app-filter-field select, .nec-appointment-filters input { width: 100%; min-width: 0; box-sizing: border-box; }
+.nec-appointment-filters .nec-app-select, .nec-appointment-filters input { background: var(--nec-surface); }
+.nec-app-year-bar,
+.nec-app-history-link {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 12px 16px;
+  border: 1px solid var(--nec-border);
+  border-radius: 12px;
+  background: var(--nec-surface);
+  box-shadow: 0 2px 5px rgba(15, 23, 42, .05);
+}
+.nec-app-year-bar label { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+.nec-app-year-bar label svg { color: var(--nec-primary); }
+.nec-app-year-bar select { min-width: min(260px, 100%); background: var(--nec-surface); }
+.nec-app-overview { display: grid; gap: 12px; min-width: 0; }
+.nec-app-section-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 6px 0 0;
+  font-size: 1.2rem;
+}
+.nec-app-section-heading::after { content: ""; flex: 1; height: 1px; background: var(--nec-border); }
+.nec-app-section-heading span, .nec-app-leader-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  color: var(--nec-primary, #0056b3);
+  background: rgba(37, 99, 235, .11);
+  border-radius: 10px;
+}
+.nec-app-section-heading span { width: 34px; height: 34px; flex-basis: 34px; }
+.nec-app-leader-icon.gold { color: #b45309; background: rgba(245, 158, 11, .15); }
+.nec-app-leadership-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+  gap: 14px;
+}
+.nec-app-leadership-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex-wrap: wrap;
+  padding: 14px;
+  border: 1px solid var(--nec-border);
+  border-left: 4px solid var(--nec-primary, #0056b3);
+  border-radius: 10px;
+  background: var(--nec-surface);
+  box-shadow: 0 2px 5px rgba(15, 23, 42, .05);
+}
+.nec-app-leader-body { flex: 1 1 135px; min-width: 0; overflow-wrap: anywhere; }
+.nec-app-leader-body h3 { margin: 0 0 4px; font-size: .75rem; text-transform: uppercase; color: var(--nec-text-muted); }
+.nec-app-leader-actions, .nec-app-history-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.nec-app-history-toolbar { justify-content: space-between; }
+.nec-app-history-link > div { flex: 1 1 250px; }
+.nec-app-history-link h2, .nec-app-history-toolbar h2 { margin: 0; font-size: 1.05rem; }
+.nec-app-history-link p { margin: 3px 0 0; color: var(--nec-text-muted); font-size: .85rem; }
+.nec-app-coverage-table {
+  overflow-x: auto;
+  background: var(--nec-surface);
+  border: 1px solid var(--nec-border);
+  border-radius: 10px;
+}
+.nec-app-coverage-table table { width: 100%; min-width: 460px; border-collapse: collapse; text-align: left; }
+.nec-app-coverage-table th, .nec-app-coverage-table td { padding: 9px 12px; overflow-wrap: anywhere; }
+.nec-app-coverage-table thead { background: rgba(37, 99, 235, .09); font-size: .76rem; text-transform: uppercase; }
+.nec-app-coverage-table thead th:first-child { width: 20%; }
+.nec-app-coverage-table tbody tr + tr { border-top: 1px solid var(--nec-border); }
+.nec-app-coverage-table td:last-child { width: 48px; }
+.nec-app-slot { display: grid; gap: 2px; }
+.nec-app-slot small, .nec-app-slot-vacant { color: var(--nec-text-muted); font-size: .8rem; }
+.nec-app-department-editor { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr)); gap: 12px; }
+.nec-app-department-editor > div { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--nec-border); border-radius: 8px; }
+.nec-app-department-editor h3 { margin: 0; }
