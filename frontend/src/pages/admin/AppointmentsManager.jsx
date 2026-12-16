@@ -148,7 +148,7 @@ export default function AppointmentsManager() {
   const coverageYear = overviewYear || defaultYear;
   const years = [...new Set([defaultYear, ...(meta.academicYears || [])])].sort().reverse();
   const previousYears = years.filter(year => year < defaultYear);
-  const historyYear = previousYears.includes(filterYear) ? filterYear : previousYears[0];
+  const historyYear = previousYears.includes(filterYear) ? filterYear : String(previousYears[0] ?? "");
 
   // Fetch previous-year appointments
   const fetchAppointments = useCallback(async () => {
