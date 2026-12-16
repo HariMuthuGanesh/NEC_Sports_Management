@@ -223,7 +223,7 @@ export const changePasswordController = async (req, res, next) => {
             return res.status(401).json({ success: false, error: { message: 'Authentication required.' } });
         }
 
-        if (!currentPassword || !newPassword) {
+        if (typeof currentPassword !== 'string' || typeof newPassword !== 'string' || !currentPassword || !newPassword) {
             return res.status(400).json({ success: false, error: { message: 'Current password and new password are required.' } });
         }
 
@@ -231,7 +231,11 @@ export const changePasswordController = async (req, res, next) => {
             return res.status(400).json({ success: false, error: { message: 'New password must be at least 8 characters long.' } });
         }
 
-        const [users] = await pool.execute('SELECT id, username, password_hash FROM users WHERE id = ? LIMIT 1', [userId]);
+        if (Buffer.byteLength(newPassword, 'utf8') > 72) {
+            return res.status(400).json({ success: false, error: { message: 'New password must be at most 72 UTF-8 bytes long.' } });
+        }
+
+        const [users] = await pool.execute('SELECT id, role, password_hash, token_version FROM users WHERE id = ? LIMIT 1', [userId]);
         const user = users[0];
 
         if (!user) {
@@ -244,18 +248,19 @@ export const changePasswordController = async (req, res, next) => {
         }
 
         if (newPassword === currentPassword) {
-            return res.status(400).json({ success: false, error: { message: 'New password cannot be the same as the temporary password.' } });
+            return res.status(400).json({ success: false, error: { message: 'New password cannot be the same as your current password.' } });
         }
 
         const newHash = await bcrypt.hash(newPassword, 10);
-        await pool.execute(
-            'UPDATE users SET password_hash = ?, must_change_password = 0, token_version = token_version + 1 WHERE id = ?',
-            [newHash, userId]
-        );
-
-        const [updatedRows] = await pool.execute('SELECT token_version, role FROM users WHERE id = ?', [userId]);
-        const tokenVersion = updatedRows[0]?.token_version ?? 0;
         const { deptCode, deptId } = await resolveUserDepartment(user);
+        const [updated] = await pool.execute(
+            'UPDATE users SET password_hash = ?, must_change_password = 0, token_version = token_version + 1 WHERE id = ? AND token_version = ?',
+            [newHash, userId, user.token_version]
+        );
+        if (updated.affectedRows !== 1) {
+            return res.status(409).json({ success: false, error: { message: 'Your session changed. Sign in again and retry.' } });
+        }
+        const tokenVersion = Number(user.token_version) + 1;
         const newToken = generateToken(userId, user.role, deptCode || 'Sports Office', tokenVersion, deptId);
 
         res.cookie('token', newToken, AUTH_COOKIE_OPTIONS);

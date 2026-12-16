@@ -10,7 +10,7 @@ import {
   Sun, Moon, Globe, User, ShieldCheck, Info, Lock,
   LogOut, RefreshCw, CheckCircle2, Clock, Languages,
   Eye, EyeOff, ShieldAlert, UserCog, Search, KeyRound, Copy, Check, Mail,
-  Palette, Zap, HelpCircle, Bug, Bell, LifeBuoy
+  Palette, Bell
 } from "lucide-react";
 import { getTokenExpiry, getAuthToken, SecurityLogger, invalidateTranslationCache } from "../../utils/security";
 import { hasTranslationCache, getTranslationCacheInfo } from "../../utils/liveTranslator";
@@ -454,11 +454,6 @@ export default function SettingsPage({ onNavigate }) {
     }
   };
 
-  const [contactModalOpen, setContactModalOpen] = useState(false);
-  const [bugModalOpen, setBugModalOpen] = useState(false);
-  const [helpModalOpen, setHelpModalOpen] = useState(false);
-  const [bugReport, setBugReport] = useState("");
-  const [bugSubmitted, setBugSubmitted] = useState(false);
   const [notifEnabled, setNotifEnabled] = useState(() => localStorage.getItem("nec_notif_pref") !== "disabled");
 
   const tokenExpiry = sessionExpiresAt || getTokenExpiry(getAuthToken());
@@ -478,18 +473,6 @@ export default function SettingsPage({ onNavigate }) {
     } else {
       toast?.info("In-app notifications disabled.");
     }
-  };
-
-  const handleBugSubmit = (e) => {
-    e.preventDefault();
-    if (!bugReport.trim()) return;
-    SecurityLogger.info(`Bug reported by ${currentUser?.username}: ${bugReport}`);
-    setBugSubmitted(true);
-    setTimeout(() => {
-      setBugSubmitted(false);
-      setBugReport("");
-      setBugModalOpen(false);
-    }, 1500);
   };
 
   return (
@@ -687,119 +670,7 @@ export default function SettingsPage({ onNavigate }) {
           </Card>
         </section>
 
-        {/* ── 5. Quick Actions Section ── */}
-        <section>
-          <div className="nec-settings-section-header">
-            <Zap size={18} style={{ color: "var(--nec-navy)" }} />
-            <h3 className="nec-settings-section-title">Quick Actions</h3>
-          </div>
-          <div className="nec-quick-actions-grid">
-            <Card style={{ padding: "16px", cursor: "pointer" }} onClick={() => setContactModalOpen(true)}>
-              <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-                <div style={{ padding: "10px", borderRadius: "8px", background: "rgba(30, 62, 98, 0.1)", color: "var(--nec-navy)" }}>
-                  <Mail size={20} />
-                </div>
-                <div>
-                  <h4 style={{ margin: 0, fontSize: "0.95rem", fontWeight: 700 }}>Contact Admin</h4>
-                </div>
-              </div>
-            </Card>
-
-            <Card style={{ padding: "16px", cursor: "pointer" }} onClick={() => setBugModalOpen(true)}>
-              <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-                <div style={{ padding: "10px", borderRadius: "8px", background: "rgba(239, 68, 68, 0.1)", color: "#ef4444" }}>
-                  <Bug size={20} />
-                </div>
-                <div>
-                  <h4 style={{ margin: 0, fontSize: "0.95rem", fontWeight: 700 }}>Report Bug</h4>
-                </div>
-              </div>
-            </Card>
-
-            <Card style={{ padding: "16px", cursor: "pointer" }} onClick={() => setHelpModalOpen(true)}>
-              <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-                <div style={{ padding: "10px", borderRadius: "8px", background: "rgba(234, 179, 8, 0.1)", color: "#ca8a04" }}>
-                  <HelpCircle size={20} />
-                </div>
-                <div>
-                  <h4 style={{ margin: 0, fontSize: "0.95rem", fontWeight: 700 }}>Help & Guide</h4>
-                </div>
-              </div>
-            </Card>
-          </div>
-        </section>
       </div>
-
-      {/* ── Modals for Quick Actions ── */}
-      {contactModalOpen && (
-        <Modal title="Contact Sports Administration" isOpen={contactModalOpen} onClose={() => setContactModalOpen(false)}>
-          <div style={{ display: "flex", flexDirection: "column", gap: "14px", padding: "8px 0" }}>
-            <div style={{ padding: "12px", background: "var(--nec-surface-raised)", borderRadius: "8px", fontSize: "0.85rem" }}>
-              <div><strong>Office:</strong> Physical Education Directorate, Sports Arena</div>
-              <div style={{ marginTop: "4px" }}><strong>Email:</strong> sports@nec.edu.in</div>
-              <div style={{ marginTop: "4px" }}><strong>Telephone:</strong> 04632-222502 &middot; Ext: 2404</div>
-            </div>
-            <div style={{ display: "flex", justifyContent: "flex-end" }}>
-              <Button variant="primary" size="sm" onClick={() => setContactModalOpen(false)}>Close</Button>
-            </div>
-          </div>
-        </Modal>
-      )}
-
-      {bugModalOpen && (
-        <Modal title="Report Bug / System Feedback" isOpen={bugModalOpen} onClose={() => setBugModalOpen(false)}>
-          <form onSubmit={handleBugSubmit} style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-            <label style={{ fontSize: "0.85rem", fontWeight: 600 }}>Describe the issue encountered:</label>
-            <textarea
-              className="nec-table-search-input"
-              rows={4}
-              style={{ width: "100%", resize: "vertical" }}
-              placeholder="Provide a brief description of the issue..."
-              value={bugReport}
-              onChange={(e) => setBugReport(e.target.value)}
-              required
-            />
-            {bugSubmitted ? (
-              <div style={{ color: "#16a34a", fontSize: "0.85rem", fontWeight: 600 }}>
-                Feedback submitted to system administrator. Thank you!
-              </div>
-            ) : (
-              <div style={{ display: "flex", justifyContent: "flex-end", gap: "8px" }}>
-                <Button variant="outline" size="sm" type="button" onClick={() => setBugModalOpen(false)}>Cancel</Button>
-                <Button variant="primary" size="sm" type="submit">Submit Report</Button>
-              </div>
-            )}
-          </form>
-        </Modal>
-      )}
-
-      {helpModalOpen && (
-        <Modal title="Help & System Guide" isOpen={helpModalOpen} onClose={() => setHelpModalOpen(false)}>
-          <div style={{ display: "flex", flexDirection: "column", gap: "12px", padding: "8px 0", fontSize: "0.85rem" }}>
-            <div>
-              <strong>On Duty (OD) Letters:</strong>
-              <p style={{ margin: "2px 0 0", color: "var(--nec-text-muted)" }}>
-                OD requests are generated when match fixtures are scheduled. Once approved by the department coordinator or physical director, you can view and download your letter.
-              </p>
-            </div>
-            <div>
-              <strong>Matchday Attendance:</strong>
-              <p style={{ margin: "2px 0 0", color: "var(--nec-text-muted)" }}>
-                Coordinators mark squad attendance before match commencement. Attendance counts towards athletic eligibility and academic condonation.
-              </p>
-            </div>
-            <div>
-              <strong>Security & Session:</strong>
-              <p style={{ margin: "2px 0 0", color: "var(--nec-text-muted)" }}>
-                Sessions automatically expire after 30 minutes of inactivity. For password resets, contact your department coordinator or sports director.
-              </p>
-            </div>
-            <div style={{ display: "flex", justifyContent: "flex-end", marginTop: "8px" }}>
-              <Button variant="primary" size="sm" onClick={() => setHelpModalOpen(false)}>Close</Button>
-            </div>
-          </div>
-        </Modal>
-      )}
     </div>
   );
 }
